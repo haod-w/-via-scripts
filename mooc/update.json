@@ -1,0 +1,4 @@
+{
+  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.0\",\"path\":\"mooc/versions/1.1.0/MOOC-Resource-Via.user.js\",\"sha256\":\"aa198f94e0b567e52bfbb3fe7d17b25e1fb76b8c3177dacd7d690541317f5251\",\"notes\":\"新增多源自动/手动检查、签名与SHA-256校验、校验后保存及复制安装。保留原有课程资料功能。\"}",
+  "signature": "8dZ+hSWiov2JobflohCvWo44kxV3H1oCdz6flQwquDIAIsUvW1cZa+t2DID6ndSPu3zoAHnOpTxqoVTq5tb+zQ=="
+}
