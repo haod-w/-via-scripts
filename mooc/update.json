@@ -1,4 +1,4 @@
 {
-  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.2\",\"path\":\"mooc/versions/1.1.2/MOOC-Resource-Via.user.js\",\"sha256\":\"7d1000ec3e57915a0819968f7f455a8066c969d20c59451e4e1fffec558daefb\",\"notes\":\"适配 Via 原生更新地址，保留签名备用通道与深度诊断；原生覆盖安装需 Via 支持，首次迁移需手动安装。\"}",
-  "signature": "CtSaW3/avixj3Ey+uysAwbWUohQ+TZC+GbVhssweaCYDnQof1/zbEl5kcnFwHfGoN8kJj+DRfaq5l6tQKbMVjA=="
+  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.3\",\"path\":\"mooc/versions/1.1.3/MOOC-Resource-Via.user.js\",\"sha256\":\"29fab844b23befb8bf985823e84bb7ffb2bfd928a43e55800bd60f44c272148a\",\"notes\":\"新版MOOC课时目录识别、同源跨页采集与诊断存档、路由重扫、脱敏错误详情。28项核心测试通过；浏览器模拟受环境限制，Via真机待验。\"}",
+  "signature": "WDC58CE0qPP7jhB+zzEU2Cmi7ZmD9ugsYNQfo8Ml8fkWUrSGqGNSPcizHC6OCzs+UPlzT84+3jc+NV3ID70DSw=="
 }
