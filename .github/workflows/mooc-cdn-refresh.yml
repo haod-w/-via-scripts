@@ -24,7 +24,8 @@ jobs:
           import { setTimeout as sleep } from 'node:timers/promises';
           const repo = process.env.GITHUB_REPOSITORY;
           const pub = createPublicKey({key: Buffer.from('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE19mGzzJ+OK0uOUPgCe6oP3yTo/tnVhnpQ7DIsOThGVfpy2XHw+X+HbT+Uz+tfQE5wn3KMJqI40tGRsUrUckDXQ==','base64'),format:'der',type:'spki'});
-          const raw = 'https://raw.githubusercontent.com/' + repo + '/main/';
+          const raw = 'https://raw.githubusercontent.com/' + repo + '/' + process.env.GITHUB_SHA + '/';
+          const latest = 'mooc/latest/MOOC-Resource-Via.user.js';
           const cdn = 'https://cdn.jsdelivr.net/gh/' + repo + '@main/';
           const mirror = 'https://cdn.jsdmirror.com/gh/' + repo + '@main/';
           const purge = 'https://purge.jsdelivr.net/gh/' + repo + '@main/';
@@ -48,16 +49,20 @@ jobs:
           const source = parse(await get(raw+'mooc/update.json',32768));
           const {m,e} = source;
           if(sha(await get(raw+m.path))!==m.sha256) throw Error('Origin script SHA-256 mismatch; no purge attempted');
-          console.log('Verified origin version',m.version,m.sha256);
-          // Only the mutable manifest needs purging; immutable version paths are never overwritten.
-          try {
-            const p = await get(purge+'mooc/update.json',32768);
-            console.log('Purge response:',p.toString('utf8').slice(0,1500));
-          } catch(err) { console.log('::warning::Purge request failed: '+err.message); }
+          if(sha(await get(raw+latest))!==m.sha256) throw Error('Native latest script differs from signed release; no purge attempted');
+          console.log('Verified origin version and native endpoint',m.version,m.sha256);
+          // Refresh both mutable endpoints; version files are immutable.
+          for (const path of ['mooc/update.json',latest]) {
+            try {
+              const p = await get(purge+path,32768);
+              console.log('Purge response for '+path+':',p.toString('utf8').slice(0,1500));
+            } catch(err) { console.log('::warning::Purge request failed for '+path+': '+err.message); }
+          }
           async function check(base) {
             const current = parse(await get(base+'mooc/update.json',32768));
             if(current.e.payload!==e.payload) throw Error('Expected '+m.version+', got '+current.m.version+' or different manifest');
             if(sha(await get(base+m.path))!==m.sha256) throw Error('CDN script SHA-256 mismatch');
+            if(sha(await get(base+latest))!==m.sha256) throw Error('Native latest script SHA-256 mismatch');
           }
           let ok=false;
           for(let i=0;i<6;i++){
