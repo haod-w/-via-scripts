@@ -1,4 +1,4 @@
 {
-  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.1\",\"path\":\"mooc/versions/1.1.1/MOOC-Resource-Via.user.js\",\"sha256\":\"958f5a31353e58be39665bba8d98738d7da555727b1fa1f97b14312a26ef986e\",\"notes\":\"修复资料与下载入口识别，区分下载、预览及课程导航；新增深度脱敏诊断，记录网页结构、动态变化、网络资源及下载操作。16项核心测试通过，Via真机下载尚待验证。\"}",
-  "signature": "CIbJIcY2LUmPGwTJHATMxgeUV8+vSZXUwm+4hRye/tRcpPyFx1ILsCCfUmG+dp4SA3cUmbXKHWRWAg4HbiCKog=="
+  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.2\",\"path\":\"mooc/versions/1.1.2/MOOC-Resource-Via.user.js\",\"sha256\":\"7d1000ec3e57915a0819968f7f455a8066c969d20c59451e4e1fffec558daefb\",\"notes\":\"适配 Via 原生更新地址，保留签名备用通道与深度诊断；原生覆盖安装需 Via 支持，首次迁移需手动安装。\"}",
+  "signature": "CtSaW3/avixj3Ey+uysAwbWUohQ+TZC+GbVhssweaCYDnQof1/zbEl5kcnFwHfGoN8kJj+DRfaq5l6tQKbMVjA=="
 }
