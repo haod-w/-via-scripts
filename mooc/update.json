@@ -1,4 +1,4 @@
 {
-  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.4\",\"path\":\"mooc/versions/1.1.4/MOOC-Resource-Via.user.js\",\"sha256\":\"149c807a47e2de9002489626b259d5d884fc17176ca11e595484fb2d9988d67d\",\"notes\":\"PDF原生下载、课时选项卡、历史入口安全恢复、逐项检查队列及诊断归属修复。37项核心测试通过；Via真机待验。\"}",
-  "signature": "sP4HcDzt3sWlFZSu/gDYVHqD+UQW4UkHoFrrTPW/QbnPKauaS6mjwnxK5nDyReqoeezntbmH72/rZlxv3URlKA=="
+  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.5\",\"path\":\"mooc/versions/1.1.5/MOOC-Resource-Via.user.js\",\"sha256\":\"43affa87000202ee5fd785d89097d05ee53b3085b7ce3b84f0e2c7e5fdd47717\",\"notes\":\"合并目录与资源搜索结果；按目标课时、内容ID及文档入口核验下载，持久队列自动定位；授权非加密HLS TS及直接视频条件下载。56项核心测试及2项模拟浏览器流程通过，Via真机待验。\"}",
+  "signature": "K91AOvTIFVH4/fsaEX8Dofcz3rummFtvk8UvxkI/P0O/GsXmjkKHdmDZXKDp5pXRcWhjXB4c5/VhCoVmp/mjXQ=="
 }
