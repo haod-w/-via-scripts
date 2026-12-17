@@ -1,4 +1,4 @@
 {
-  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.0\",\"path\":\"mooc/versions/1.1.0/MOOC-Resource-Via.user.js\",\"sha256\":\"aa198f94e0b567e52bfbb3fe7d17b25e1fb76b8c3177dacd7d690541317f5251\",\"notes\":\"新增多源自动/手动检查、签名与SHA-256校验、校验后保存及复制安装。保留原有课程资料功能。\"}",
-  "signature": "8dZ+hSWiov2JobflohCvWo44kxV3H1oCdz6flQwquDIAIsUvW1cZa+t2DID6ndSPu3zoAHnOpTxqoVTq5tb+zQ=="
+  "payload": "{\"id\":\"local.mooc.resource.via\",\"version\":\"1.1.1\",\"path\":\"mooc/versions/1.1.1/MOOC-Resource-Via.user.js\",\"sha256\":\"958f5a31353e58be39665bba8d98738d7da555727b1fa1f97b14312a26ef986e\",\"notes\":\"修复资料与下载入口识别，区分下载、预览及课程导航；新增深度脱敏诊断，记录网页结构、动态变化、网络资源及下载操作。16项核心测试通过，Via真机下载尚待验证。\"}",
+  "signature": "CIbJIcY2LUmPGwTJHATMxgeUV8+vSZXUwm+4hRye/tRcpPyFx1ILsCCfUmG+dp4SA3cUmbXKHWRWAg4HbiCKog=="
 }
