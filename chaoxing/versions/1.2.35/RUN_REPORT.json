@@ -1,0 +1,94 @@
+{
+  "schema": "via-script-agent/run-report/1",
+  "agent_version": "1.0.1",
+  "norm_version": "1.2",
+  "date": "2026-12-18",
+  "project": "chaoxing",
+  "intent": "签名发布",
+  "target_version": "1.2.35",
+  "baseline": {
+    "version": "1.2.34",
+    "commit": "29644be08b0428b0120325f04a937f6f75b19e92",
+    "source_blob": "57f6c1b72a410bc46b0db5902d6827bd3b00133c"
+  },
+  "candidate": {
+    "commit": "38b45e21b458d829d6eeb15e090a775bb2202bc7",
+    "source_blob": "fffd68698c0e56aca1b0eb275a8e48dcc5c21736",
+    "sha256": "051a65d8bd06cbfeeb85fd4fa9e6ece7a67a4c0c3aee1a8ac48a68c268a8a28f"
+  },
+  "authorization": {
+    "class": "user-authorized-release",
+    "instruction": "签名发布",
+    "waived_by_user": true,
+    "risk": "全量历史回归、真实视觉API、浏览器及真机验收未执行；独立学习功能未证实修复原自动图片题流程。"
+  },
+  "gates": {
+    "G0": {
+      "status": "pass",
+      "evidence": "主分支、候选、版本路径、递增版本核实"
+    },
+    "G1": {
+      "status": "pass",
+      "evidence": "完整源码语法编译、版本一致、源码可逆增量检查",
+      "waived_by_user": true,
+      "risk": "原故障尚未闭环"
+    },
+    "G2": {
+      "status": "pass",
+      "evidence": "新增模块静态差异审查：权限不变，手动选图与发送确认，未改变原自动填答流程；增量未发现秘密模式；非全面安全审计"
+    },
+    "G3": {
+      "status": "not-run",
+      "waived_by_user": true,
+      "evidence": "前轮14/14模拟单元测试；本轮源码语法编译通过；完整历史回归未执行"
+    },
+    "G4": {
+      "status": "pass",
+      "evidence": "候选ZIP内源码逐字节与候选相同；正式ZIP由相同候选字节、已签清单生成"
+    },
+    "G5": {
+      "status": "pass",
+      "evidence": "本地 cryptography 恢复原有加密私钥，P-256 公私钥匹配，上一清单和新签名经独立公钥验证；GitHub 原始候选字节 SHA-256 自检算法计算"
+    },
+    "G6": {
+      "status": "not-run",
+      "reason": "待正式提交回读"
+    },
+    "G7": {
+      "status": "not-run"
+    },
+    "G8": {
+      "status": "not-run",
+      "waived_by_user": true
+    }
+  },
+  "package": {
+    "blob": "9388652c03348ed3b2fd6007e5825e2cc3d9a9e2",
+    "bytes": 352207,
+    "entries": [
+      {
+        "name": "Via-QA-Bridge.user.js",
+        "size": 350957,
+        "crc32": "c3866066"
+      },
+      {
+        "name": "update.json",
+        "size": 440,
+        "crc32": "174e570e"
+      },
+      {
+        "name": "README.txt",
+        "size": 476,
+        "crc32": "6f9a205f"
+      }
+    ]
+  },
+  "release": {
+    "status": "prepared",
+    "path": "chaoxing/versions/1.2.35",
+    "manifest": "chaoxing/update.json",
+    "signature_format": "IEEE P1363",
+    "public_key_spki_sha256": "2a7305d1705e28bee00278e9f9075e358f767989275b79411f6db42ca89f30b5"
+  },
+  "notes": "本记录与正式文件同一次提交，G6-G8 以提交后核验记录为准。"
+}
