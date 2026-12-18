@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Via 学习通题答桥
 // @namespace    via-qa-bridge
-// @version      1.2.26
+// @version      1.2.27
 // @updateURL    https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @description  当前页题目导出、可配置 AI API 分批解题、答案文件导入与人工确认填写；不自动提交。
@@ -36,7 +36,7 @@
   }
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
-  const VERSION = '1.2.26';
+  const VERSION = '1.2.27';
 const UPDATE_KEY='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEMMOlLjI2Y8M2t5lQguNd3qUHpoyE9YqezUzGnL64bPG22m1/UwUL/1tAfvz2Yy9NUZaU2T/S9sPyClYS8cePA==';
 const UPDATE_REPO='haod-w/-via-scripts', RAW='https://raw.githubusercontent.com/'+UPDATE_REPO+'/main/';
 const SOURCES=[['JSDMirror','https://cdn.jsdmirror.com/gh/'+UPDATE_REPO+'@main/'],['GH-Proxy','https://gh-proxy.com/'+RAW],['GHFast','https://ghfast.top/'+RAW],['OnMicrosoft','https://jsd.onmicrosoft.cn/gh/'+UPDATE_REPO+'@main/'],['jsDelivr','https://cdn.jsdelivr.net/gh/'+UPDATE_REPO+'@main/'],['GitHub',RAW]];
@@ -1197,6 +1197,74 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
     }
     return {ids:Array.from(ids),partial:!!(obj.nextPageToken||obj.links?.next||(Number.isFinite(obj.total_count)&&obj.total_count>rows.length))};
   }
+  // Free-model discovery: catalog reads only, strict endpoint + modality checks.
+  // Known plan/catalog snapshots are advisory and must be confirmed by the user.
+  const FREE_CATALOG_DATE='2026-12-18';
+  const FREE_SILICON_CN={
+    solve:['XingChenAGI/Xing4.0-29B','Qwen/Qwen3-8B','THUDM/GLM-4-9B-0414'],
+    ocr:['PaddlePaddle/PaddleOCR-VL-1.5','deepseek-ai/DeepSeek-OCR'],
+    asr:['FunAudioLLM/SenseVoiceSmall','XingChenAGI/XingChenGSR-V1.0']
+  };
+  const FREE_GROQ={solve:['openai/gpt-oss-120b','qwen/qwen3.8-27b','openai/gpt-oss-20b'],ocr:[],asr:['whisper-large-v3','whisper-large-v3-turbo']};
+  function freeBase(provider,endpoint){
+    if(provider==='gemini')return '';
+    const u=new URL(safeEndpoint('compatible',endpoint,'placeholder'));
+    u.pathname=u.pathname.replace(/\/chat\/completions$/,'').replace(/\/audio\/transcriptions$/,'').replace(/\/+$/,'');
+    return u.href.replace(/\/$/,'');
+  }
+  function freeModelRequest(config,key,role){
+    assert(['solve','ocr','asr'].includes(role),'未知模型用途');
+    const provider=config.provider==='gemini'?'gemini':'compatible';
+    assert(!(role==='asr'&&provider==='gemini'),'Gemini 原生接口不是本脚本的 ASR 接口');
+    const endpoint=freeBase(provider,config.endpoint||'');
+    const req=buildModelListRequest({provider,endpoint},credentialToken(key));
+    const u=new URL(req.url);
+    if(u.hostname==='api.siliconflow.cn'||u.hostname==='api.siliconflow.com')u.searchParams.set('sub_type',role==='asr'?'speech-to-text':'chat');
+    if(u.hostname==='openrouter.ai'){
+      u.searchParams.set('endpoints',role==='asr'?'/api/v1/audio/transcriptions':'/api/v1/chat/completions');
+      u.searchParams.set('output_modalities',role==='asr'?'transcription':'text');
+      u.searchParams.set('input_modalities',role==='asr'?'audio':role==='ocr'?'image':'text');
+    }
+    return {...req,url:u.href};
+  }
+  const explicitZero=v=>typeof v==='number'?Number.isFinite(v)&&v===0:typeof v==='string'&&v.trim()!==''&&/^\+?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?$/i.test(v.trim())&&Number(v)===0;
+  function freeModelCandidates(config,role,text){
+    assert(typeof text==='string'&&text.length<=12*1024*1024,'模型目录过长');
+    const obj=JSON.parse(text),gemini=config.provider==='gemini',rows=gemini?obj.models:obj.data;
+    assert(Array.isArray(rows),'模型目录缺少数组');
+    const host=gemini?'generativelanguage.googleapis.com':new URL(freeBase('compatible',config.endpoint)).hostname;
+    const out=[],seen=new Set();
+    const needed=role==='asr'?'audio':role==='ocr'?'image':'text';
+    for(const row of rows){
+      if(!record(row))continue;
+      const id=gemini?String(row.name||'').replace(/^models\//,''):row.id;
+      if(typeof id!=='string'||!/^(?![.])[\w.\-/:]{1,180}$/.test(id)||seen.has(id))continue;
+      seen.add(id);
+      const purpose=solveModelPurpose(id);
+      if(role==='solve'&&purpose!=='unclassified')continue;
+      const p=row.pricing,arch=row.architecture||row,ins=arch.input_modalities,outs=arch.output_modalities;
+      const ep=role==='asr'?'/audio/transcriptions':'/chat/completions';
+      const endpoints=Array.isArray(row.endpoints)?row.endpoints:[];
+      const modal=Array.isArray(ins)&&ins.includes(needed)&&Array.isArray(outs)&&(role==='asr'?(outs.includes('transcription')||outs.includes('text')):outs.includes('text'));
+      const endpointOK=endpoints.some(x=>typeof x==='string'&&x.endsWith(ep));
+      const priceOK=record(p)&&Object.keys(p).length>0&&Object.values(p).every(explicitZero)&&(role==='asr'?(own(p,'audio')||own(p,'audio_input')||own(p,'transcription')):explicitZero(p.prompt)&&explicitZero(p.completion));
+      // For a declared live price, never override positive/unknown pricing with an old snapshot.
+      const hasPrices=record(p)&&Object.keys(p).length>0;
+      if(!gemini&&modal&&endpointOK&&priceOK&&(host!=='openrouter.ai'||id.endsWith(':free')||id==='openrouter/free')){
+        if(role!=='solve'&&id==='openrouter/free')continue;
+        out.push({id,confidence:'live-zero',kind:role==='ocr'&&(purpose==='ocr')?'ocr':'vision',score:role==='solve'?(Array.isArray(row.supported_parameters)&&row.supported_parameters.includes('response_format')?20:0)+(id.endsWith(':free')?5:0):role==='ocr'&&purpose==='ocr'?20:0,context:Number(row.context_length)||0,evidence:'实时目录价格为 0；接口和模态已核对'});continue;
+      }
+      if(hasPrices)continue;
+      let known=null;
+      if(host==='api.siliconflow.cn'&&FREE_SILICON_CN[role].includes(id))known={confidence:'catalog-snapshot',score:10-FREE_SILICON_CN[role].indexOf(id),kind:role==='ocr'?'ocr':'vision',evidence:'硅基流动免费目录参考（'+FREE_CATALOG_DATE+'，需确认当前计价）'};
+      if(gemini&&role!=='asr'&&id==='gemini-3.8-flash'&&Array.isArray(row.supportedGenerationMethods)&&row.supportedGenerationMethods.includes('generateContent'))known={confidence:'free-plan',score:10,kind:'vision',evidence:'Gemini 官方免费套餐候选（'+FREE_CATALOG_DATE+'，须确认当前项目仍为免费套餐且可使用此模型）'};
+      if(host==='api.groq.com'&&FREE_GROQ[role].includes(id))known={confidence:'free-plan',score:10-FREE_GROQ[role].indexOf(id),kind:'vision',evidence:'Groq 免费套餐候选（'+FREE_CATALOG_DATE+'，须确认当前项目仍为免费套餐）'};
+      if(known)out.push({id,...known,context:0});
+    }
+    return {candidates:out,listed:seen.size,partial:!!(obj.nextPageToken||obj.links?.next||(Number.isFinite(obj.total_count)&&obj.total_count>rows.length))};
+  }
+  function rankFreeModels(rows){return rows.slice().sort((a,b)=>Number(b.confidence==='live-zero')-Number(a.confidence==='live-zero')||b.score-a.score||Number(b.current)-Number(a.current)||b.context-a.context||a.id.localeCompare(b.id));}
+
   function modelListError(status){
     return 'HTTP '+status+'：'+({401:'鉴权失败；请检查密钥是否属于当前服务商、是否失效或被禁用',403:'权限或账户策略限制；检查项目与预算',404:'模型列表路径不存在；此服务可能不支持 GET /models',429:'请求受限；检查额度和频率'}[status]||'接口返回异常状态');
   }
@@ -2215,6 +2283,74 @@ let classification='unknown';
     button('新增自定义配置',profileBar,()=>attempt(()=>{assert(!aiState.active,'请先停止 AI 请求');saveAiPrefs();const name=profileNameInput.value.trim()||'自定义接口 '+(Object.keys(profiles).length-Object.keys(presets).length+1);assert(name.length<=60,'名称过长');const id='custom-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);profiles[id]={name,provider:'compatible',endpoint:'',model:''};clearKey();loadProfile(id);profileNameInput.value='';persistProfiles();profileStatus.textContent='已新增空白配置，请填写接口地址与模型。';}));
     button('删除自定义配置',profileBar,()=>attempt(()=>{assert(!aiState.active,'请先停止 AI 请求');assert(!own(presets,activeProfile),'预设配置不能删除，可直接编辑');if(!w.confirm('删除当前自定义配置？'))return;credentialVault.remove('solve:'+activeProfile);delete profiles[activeProfile];clearKey();loadProfile('siliconflow');restoreSolveKey();persistProfiles();profileStatus.textContent='已删除自定义配置。';}));
     button('恢复当前预设',profileBar,()=>attempt(()=>{assert(!aiState.active,'请先停止 AI 请求');assert(own(presets,activeProfile),'自定义配置没有预设');profiles[activeProfile]={...presets[activeProfile]};clearKey();loadProfile(activeProfile);restoreSolveKey();persistProfiles();profileStatus.textContent='已恢复服务商默认地址。';}));
+    // Reuse only endpoint-bound credentials already configured by the user. Do not persist copies or send media/questions during discovery.
+    function configuredFreeSources(role){
+      const out=[];
+      function add(source,config,rawKey,mode,current,profileId){
+        try{const key=credentialToken(rawKey),provider=config.provider==='gemini'?'gemini':'compatible';if(role==='asr'&&provider==='gemini')return;
+          const endpoint=freeBase(provider,config.endpoint||'');const request=freeModelRequest({provider,endpoint},key,role);
+          if(out.some(x=>x.request.url===request.url&&x.key===key))return;
+          out.push({source,provider,endpoint,key,mode,current,profileId,request});
+        }catch(_){}
+      }
+      const currentSolve=()=>add('当前解题配置',aiConfig(),keyInput.value,transportInput.value,role==='solve',activeProfile);
+      const currentOcr=()=>add('当前图片识别配置',ocrConfig(),ocrKey.value,ocrMode.value,role==='ocr',null);
+      const currentAsr=()=>add('当前语音转写配置',{provider:'compatible',endpoint:asrEndpoint.value},asrKey.value,asrMode.value,role==='asr',null);
+      ({solve:currentSolve,ocr:currentOcr,asr:currentAsr}[role])();currentSolve();currentOcr();currentAsr();
+      for(const [id,p] of Object.entries(profiles)){if(id===activeProfile)continue;try{const key=credentialVault.load('solve:'+id,credentialBinding(p.provider,p.endpoint));add(p.name,p,key,transportInput.value,false,id);}catch(_){}}
+      return out;
+    }
+    function mountFreeDiscovery(role,bar,panelNode){
+      const area=el('div','',panelNode,'row');area.hidden=true;
+      const summary=el('p','',area,'sub'),results=el('select','',area);results.hidden=true;
+      const actions=el('div','',area,'bar');let found=[],running=false;
+      const apply=button('使用所选免费候选',actions,()=>attempt(async()=>{
+        assert(!aiState.active&&!engine.busy&&!running,'请先停止当前操作');const chosen=found[Number(results.value)];assert(chosen&&results.value!=='','请先选择候选模型');
+        const source=chosen.sourceConfig;
+        // A changed configuration or deleted key invalidates the discovery result.
+        assert(configuredFreeSources(role).some(s=>s.request.url===source.request.url&&s.key===source.key),'来源配置或密钥已变更，请重新搜索');
+        const message=chosen.confidence==='live-zero'?'当前目录声明零价，实际调用仍受账号、限额及价格变化影响。':chosen.evidence+'。此候选不是实时零价证明，请在平台核对计价和账户资格后再选择。';
+        if(!w.confirm('使用 '+chosen.id+'（'+new URL(source.request.url).host+'）？\n'+message+'\n仅切换此用途配置；不会自动调用推理。'))return;
+        if(role==='solve'){
+          saveAiPrefs();let id=source.profileId;
+          if(!id||!own(profiles,id)){
+            id=Object.keys(profiles).find(k=>{const p=profiles[k];try{return p.provider===source.provider&&freeBase(p.provider,p.endpoint)===source.endpoint&&credentialVault.load('solve:'+k,credentialBinding(p.provider,p.endpoint))===source.key;}catch(_){return false;}});
+            if(!id){id='custom-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);profiles[id]={name:'免费模型 · '+new URL(source.request.url).host,provider:source.provider,endpoint:source.endpoint,model:chosen.id};}
+          }
+          clearKey();loadProfile(id);protocolInput.value=source.provider;endpointInput.value=source.endpoint;modelInput.value=chosen.id;keyInput.value=source.key;syncProtocol();jsonInput.checked=false;saveAiPrefs();profileStatus.textContent='已选择 '+chosen.id+'；尚未进行推理测试。';
+        }else if(role==='ocr'){
+          ocrPreset.value='custom';ocrProtocol.value=source.provider;ocrEndpoint.value=source.endpoint;ocrModel.value=chosen.id;ocrKey.value=source.key;ocrKind.value=chosen.kind==='ocr'?'ocr':'vision';ocrMode.value=source.mode;ocrImageLimit.value='1';clearOcrModels();ocrSync();saveOcrPrefs();invalidateVisualProbe();
+        }else{
+          asrPreset.value='custom';asrEndpoint.value=source.endpoint;asrModelInput.value=chosen.id;asrKey.value=source.key;asrMode.value=source.mode;saveAsrPrefs();invalidateProbe();
+        }
+        const saved=role==='solve'?credentialVault.load('solve:'+activeProfile,solveBinding()):role==='ocr'?credentialVault.load('ocr',ocrBinding()):credentialVault.load('asr',asrBinding());
+        summary.textContent='已选择 '+chosen.id+'。'+(saved===source.key?'已保存的密钥仍有效。':'本次复用的密钥仅在当前页面有效；如需刷新后保留，请在此用途配置中点击“永久保存密钥”。')+' 建议先执行原有测试按钮。';
+      }));apply.disabled=true;
+      const search=button('自动搜索免费模型',bar,()=>attempt(async()=>{
+        assert(!aiState.active&&!engine.busy&&!running,'请先停止当前操作');const sources=configuredFreeSources(role);
+        area.hidden=false;found=[];results.replaceChildren();results.hidden=true;apply.disabled=true;
+        if(!sources.length){summary.textContent='没有可查询的已配置平台。请填写或永久保存至少一个平台的 API Key。';return;}
+        const hosts=[...new Set(sources.map(s=>new URL(s.request.url).host))];
+        if(!w.confirm('查询已配置的 '+sources.length+' 个接口配置：\n'+hosts.join('\n')+'\n仅向各密钥绑定的原接口读取 GET /models；不发送题目、图片、音频或调用推理。继续？')){summary.textContent='已取消。';return;}
+        running=true;search.disabled=true;aiState.active=true;aiState.controller=new w.AbortController();aiState.lastOperation='free-model-discovery-'+role;aiState.startedAt=Date.now();aiState.finishedAt=0;aiState.lastQuestionCount=0;aiState.timeoutSeconds=20;aiState.lastHttpStatus=null;aiState.lastError=null;
+        const snapshot=aiState.controller;summary.textContent='正在查询 '+sources.length+' 个配置…';
+        let listed=0,ok=0,failed=0,partial=0;
+        try{
+          for(let i=0;i<sources.length;i+=4){
+            if(snapshot.signal.aborted)break;
+            await Promise.all(sources.slice(i,i+4).map(async s=>{try{const r=await requestAiApi(s.request,snapshot.signal,20000,s.mode);if(r.status<200||r.status>=300){failed++;return;}const p=freeModelCandidates(s,role,r.text);ok++;listed+=p.listed;partial+=Number(p.partial);for(const c of p.candidates)found.push({...c,sourceConfig:s,current:s.current});}catch(_){failed++;}}));
+          }
+          if(snapshot.signal.aborted){found=[];summary.textContent='已取消搜索；原配置未修改。';return;}
+          found=rankFreeModels(found);const count=found.filter(x=>x.confidence==='live-zero').length;
+          if(!found.length){summary.textContent='查询完成：'+ok+' 个成功 / '+failed+' 个失败；'+listed+' 条目录记录。未找到能确认用途且具有免费证据的候选，原配置未修改。仅有模型 ID、名称或注册赠送额度不能证明免费。';return;}
+          found.forEach((c,i)=>{const opt=el('option',c.id+' · '+new URL(c.sourceConfig.request.url).host+' · '+(c.confidence==='live-zero'?'实时零价':c.confidence==='free-plan'?'套餐待确认':'目录价格待确认'),results);opt.value=String(i);});
+          results.value='0';results.hidden=false;apply.disabled=false;summary.textContent='查询完成：'+ok+' 个成功 / '+failed+' 个失败；'+listed+' 条目录记录。'+count+' 个实时零价候选、'+(found.length-count)+' 个需核对资格/价格的候选。'+(partial?'部分平台只返回当前页。':'')+' 已自动预选排序首项；点击“使用所选免费候选”确认。无付费模型自动回退。';
+        }finally{running=false;search.disabled=false;aiState.active=false;aiState.controller=null;aiState.finishedAt=Date.now();}
+      }));
+      button('停止搜索',actions,()=>{if(running)aiState.controller?.abort();},'stop');
+    }
+    mountFreeDiscovery('solve',aiBar,aiPanel);mountFreeDiscovery('ocr',ocrBar,ocrPanel);mountFreeDiscovery('asr',asrBar,asrPanel);
+
     async function runModelList(){
       assert(!aiState.active&&!engine.busy,'请先停止当前操作');
       const config=aiConfig(),key=keyInput.value,request=buildModelListRequest(config,key),mode=transportInput.value;
@@ -2536,5 +2672,5 @@ const timeout=Number(asrTimeout.value);r.timeout=timeout;assert([30,60,90,120,18
   }
   return Object.freeze({VERSION,compareVersions,verifyManifest,verifyScript,findUpdate,getVerifiedUpdate,readingChoiceGroups,hash,canonical,booleanMeaning,typeOf,visibleLabel,scan,extractQuestion,parseAnswers,validateAnswer,reconcile,sourceHashFor,questionSignature,optionSignature,publicCopy,Engine,InteractionProbe,mount,
     NativeControlAdapter,ChaoxingChoiceAdapter,ChaoxingJudgmentAdapter,TextInputAdapter,UnsupportedControlAdapter,adapterFor,safeQuestionWarning,safeControlReason,questionReport,chapterControlEvidence,chapterTypeEvidence,extractLiveQuestion,
-    editorSurface,textSlotReport,visibleEditorCandidates,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
+    editorSurface,textSlotReport,visibleEditorCandidates,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,freeBase,freeModelRequest,freeModelCandidates,rankFreeModels,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
 });
