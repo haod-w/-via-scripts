@@ -1,0 +1,26 @@
+// Trusted release helper, run only by workflow_dispatch on main.
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createPrivateKey,createPublicKey,createHash,sign,verify} from 'node:crypto';
+const fail=m=>{throw Error(m)};
+const v=process.env.RELEASE_VERSION,notes=process.env.RELEASE_NOTES||'';
+if(!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(v||'')||notes.length>2000)fail('invalid release metadata');
+const path=`chaoxing/versions/${v}/Via-QA-Bridge.user.js`;
+const raw=readFileSync(path),source=raw.toString('utf8');
+const head=source.split('// ==/UserScript==')[0];
+if(!head.startsWith('// ==UserScript==')||!/^\/\/ @namespace\s+via-qa-bridge\s*$/m.test(head)||!new RegExp('^// @version\\s+'+v.replaceAll('.','\\.')+'\\s*$','m').test(head)||!source.includes(`const VERSION = '${v}';`))fail('wrong script identity/version');
+const priv=createPrivateKey(process.env.VIA_QA_SIGNING_KEY||'');
+if(priv.asymmetricKeyType!=='ec'||priv.asymmetricKeyDetails.namedCurve!=='prime256v1')fail('wrong key curve');
+const pub=createPublicKey(priv),spki=pub.export({format:'der',type:'spki'}).toString('base64');
+if(!source.includes(`const UPDATE_KEY='${spki}';`))fail('script public key does not match secret');
+const prior=JSON.parse(readFileSync('chaoxing/update.json','utf8'));
+if(!verify('sha256',Buffer.from(prior.payload),{key:pub,dsaEncoding:'ieee-p1363'},Buffer.from(prior.signature,'base64')))fail('prior manifest signature mismatch');
+const old=JSON.parse(prior.payload);
+if(old.id!=='via-qa-bridge'||!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(old.version))fail('invalid previous manifest');
+const cmp=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return Math.sign(x[i]-y[i]);return 0};
+if(cmp(v,old.version)<=0)fail('version must increase');
+const payload=JSON.stringify({id:'via-qa-bridge',version:v,sha256:createHash('sha256').update(raw).digest('hex'),path,notes});
+const signature=sign('sha256',Buffer.from(payload),{key:priv,dsaEncoding:'ieee-p1363'});
+if(signature.length!==64||!verify('sha256',Buffer.from(payload),{key:pub,dsaEncoding:'ieee-p1363'},signature))fail('signature self-check failed');
+writeFileSync('chaoxing/latest/Via-QA-Bridge.user.js',raw);
+writeFileSync('chaoxing/update.json',JSON.stringify({payload,signature:signature.toString('base64')})+'\n');
+console.log(`Verified release ${v}; SHA-256 ${JSON.parse(payload).sha256}`);
