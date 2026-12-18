@@ -1,0 +1,161 @@
+{
+  "version": "1.2.34",
+  "status": "unsigned-candidate",
+  "baseline": {
+    "commit": "9fc1b7cf9704b46644fd58a2e20109dd4d82e507",
+    "blob": "49e4063f3318afc8ce5647027ef240c2b23c29ab"
+  },
+  "changes": [
+    "metadata",
+    "version",
+    "exclude answer display from question fingerprint",
+    "control report preflight",
+    "diagnostic allowlist",
+    "scoped collapsed editor detection",
+    "separate activation eligibility from readable state",
+    "strict frame belongs to exact editor container",
+    "recognize known collapsed UI without permitting hidden writes",
+    "distinguish latent editability",
+    "retain readonly gate",
+    "activation requires verified outer frame",
+    "blank filler and collapsed display verification",
+    "activation-aware text adapter",
+    "pending-aware preview",
+    "confirmed active read before write",
+    "reactivation and readback per slot",
+    "preview hint",
+    "export test helpers"
+  ],
+  "tests": [
+    {
+      "name": "full script syntax and module load",
+      "result": "pass"
+    },
+    {
+      "name": "all baseline exports retained",
+      "result": "pass"
+    },
+    {
+      "name": "blank filler normalization",
+      "result": "pass"
+    },
+    {
+      "name": "nonempty text preserved",
+      "result": "pass"
+    },
+    {
+      "name": "hash/type/version utilities",
+      "result": "pass"
+    },
+    {
+      "name": "known collapsed structure detected",
+      "result": "pass"
+    },
+    {
+      "name": "preflight has no side effects",
+      "result": "pass"
+    },
+    {
+      "name": "hidden write refused",
+      "result": "pass"
+    },
+    {
+      "name": "hidden write left state unchanged",
+      "result": "pass"
+    },
+    {
+      "name": "activation and active read",
+      "result": "pass"
+    },
+    {
+      "name": "write sync and normal blur",
+      "result": "pass"
+    },
+    {
+      "name": "collapsed readback verified",
+      "result": "pass"
+    },
+    {
+      "name": "hidden read failure remains pending only",
+      "result": "pass"
+    },
+    {
+      "name": "active read recovers hidden read failure",
+      "result": "pass"
+    },
+    {
+      "name": "visible filler mismatch resolved",
+      "result": "pass"
+    },
+    {
+      "name": "real API DOM mismatch blocked",
+      "result": "pass"
+    },
+    {
+      "name": "readonly editor blocked",
+      "result": "pass"
+    },
+    {
+      "name": "foreign frame in same question blocked",
+      "result": "pass"
+    },
+    {
+      "name": "ambiguous activation entry blocked",
+      "result": "pass"
+    },
+    {
+      "name": "hidden ancestor blocked",
+      "result": "pass"
+    },
+    {
+      "name": "readonly entry blocked",
+      "result": "pass"
+    },
+    {
+      "name": "different existing answer protected",
+      "result": "pass"
+    },
+    {
+      "name": "existing answer not mutated",
+      "result": "pass"
+    },
+    {
+      "name": "collapsed display conflict not verified",
+      "result": "pass"
+    },
+    {
+      "name": "collapsed conflict remains activation pending",
+      "result": "pass"
+    },
+    {
+      "name": "nontext content protected",
+      "result": "pass"
+    },
+    {
+      "name": "stop prevents activation",
+      "result": "pass"
+    },
+    {
+      "name": "stop leaves page unchanged",
+      "result": "pass"
+    },
+    {
+      "name": "activation timeout",
+      "result": "pass"
+    },
+    {
+      "name": "timeout no writes or style changes",
+      "result": "pass"
+    },
+    {
+      "name": "diagnostic allowlist",
+      "result": "pass"
+    }
+  ],
+  "limitations": [
+    "synthetic DOM; no real Android Via test",
+    "no full historical regression suite",
+    "actual API/DOM mismatch content not available"
+  ],
+  "mainModified": false
+}
