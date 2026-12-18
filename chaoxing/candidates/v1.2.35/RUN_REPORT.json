@@ -1,0 +1,71 @@
+{
+  "schema": "via-script-agent/run-report/1",
+  "agent_version": "1.0.0",
+  "norm_version": "1.1",
+  "project": "chaoxing",
+  "intent": "sign-release",
+  "target_version": "1.2.35",
+  "baseline": {
+    "version": "1.2.34",
+    "commit_sha": "29644be08b0428b0120325f04a937f6f75b19e92",
+    "script_sha256": "04c48e2f3401a2150362f5bc5973d34ea65eded64727deeabdb688fcee26ca70"
+  },
+  "candidate": {
+    "branch": "chaoxing-v1.2.35-vision-study-candidate",
+    "source_blob": "fffd68698c0e56aca1b0eb275a8e48dcc5c21736",
+    "script_sha256": "051a65d8bd06cbfeeb85fd4fa9e6ece7a67a4c0c3aee1a8ac48a68c268a8a28f"
+  },
+  "gates": {
+    "G0": "pass",
+    "G1": "blocked: manual independent study feature, not a confirmed repair of original automatic question workflow; version classification review pending",
+    "G2": "not-run: complete security review pending",
+    "G3": "blocked: 14/14 unit tests plus syntax and module load passed, full historical regression not executed",
+    "G4": "candidate package produced; readback verification required",
+    "G5": "blocked: existing signed manifests verified; no new signing attempted; workflow_dispatch unavailable",
+    "G6": "not-run",
+    "G7": "not-run",
+    "G8": "not-run"
+  },
+  "release_decision": {
+    "class": "candidate",
+    "reason": "Mandatory gates remain incomplete"
+  },
+  "release": {
+    "status": "not-run"
+  },
+  "test": {
+    "pass": 14,
+    "fail": 0,
+    "levels": {
+      "T0": "pass",
+      "T1": "partial-pass",
+      "T2": "not-run",
+      "T3": "not-run",
+      "T4": "not-run",
+      "T5": "not-run"
+    },
+    "method": "Exact GitHub candidate source compiled and CommonJS loaded with simulated URL; mocked local storage, 14 direct tests; no network or device"
+  },
+  "previous_manifest": {
+    "v1_2_33": "pass",
+    "v1_2_34": "pass",
+    "trusted_key_spki_sha256": "2a7305d1705e28bee00278e9f9075e358f767989275b79411f6db42ca89f30b5"
+  },
+  "package": {
+    "filename": "Via-QA-Bridge-v1.2.35-candidate.zip",
+    "blob_sha": "f91f02154e1abe9a5ba0b0383720be5e6a14dd5e",
+    "bytes": 351945,
+    "entries": [
+      {
+        "name": "Via-QA-Bridge.user.js",
+        "size": 350957,
+        "crc32": "c3866066"
+      },
+      {
+        "name": "README.txt",
+        "size": 752,
+        "crc32": "09317827"
+      }
+    ]
+  }
+}
