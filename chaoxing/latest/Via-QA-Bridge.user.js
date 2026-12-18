@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Via 学习通题答桥
 // @namespace    via-qa-bridge
-// @version      1.2.30
+// @version      1.2.31
 // @updateURL    https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @description  当前页题目导出、可配置 AI API 分批解题、答案文件导入与人工确认填写；不自动提交。
@@ -36,7 +36,7 @@
   }
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
-  const VERSION = '1.2.30';
+  const VERSION = '1.2.31';
 const UPDATE_KEY='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA5KbAZfoYz46A8whTGkYFEcLrt+nKyjlAmlyE3UZf4OVeX2vUMtdFb+4uXW/uFmBfNN8thY20VwqjlM/+cufvQ==';
 const UPDATE_REPO='haod-w/-via-scripts', RAW='https://raw.githubusercontent.com/'+UPDATE_REPO+'/main/';
 const SOURCES=[['JSDMirror','https://cdn.jsdmirror.com/gh/'+UPDATE_REPO+'@main/'],['GH-Proxy','https://gh-proxy.com/'+RAW],['GHFast','https://ghfast.top/'+RAW],['OnMicrosoft','https://jsd.onmicrosoft.cn/gh/'+UPDATE_REPO+'@main/'],['jsDelivr','https://cdn.jsdelivr.net/gh/'+UPDATE_REPO+'@main/'],['GitHub',RAW]];
@@ -177,9 +177,21 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
         const tokens=rows.map(r=>r.querySelector(MARKERS).getAttribute('data'));
         if(rows.length!==2||new Set(tokens).size!==2||!tokens.includes('true')||!tokens.includes('false'))return [];
       }
-      out.push({kind:'reading-choice',rows,id:rows[0].getAttribute('qid'),scope,header,declaredType:declared,ambiguous:false});
+      out.push({kind:'reading-choice',rows,id:rows[0].getAttribute('qid'),scope,header,title,declaredType:declared,ambiguous:false});
     }
-    return new Set(out.map(g=>g.id)).size===out.length?out:[];
+    if(new Set(out.map(g=>g.id)).size!==out.length)return [];
+    // A chapter listening group may reuse the reading-comprehension markup.
+    // Only accept the observed numbered, audio-only shape, never qtype 19 alone.
+    const excluded=out.map(g=>g.scope),sharedNodes=audioNodes(root,excluded),shared=audioEvidence(sharedNodes),allAudio=audioEvidence(audioNodes(root));
+    const oral=out.length>=2&&out.length<=50&&shared.length===1&&!shared[0].missing&&allAudio.length===1&&allAudio[0].audioId===shared[0].audioId&&
+      out.every((g,i)=>g.declaredType==='single'&&listeningHeader(g.title)===i+1&&clean(g.header.innerText||g.header.textContent)===String(i+1)&&!g.header.querySelector('img,canvas,iframe,audio,video')&&!audioNodes(g.scope).length&&
+        g.rows.length===4&&g.rows.map(r=>visibleLabel(r).label).join('')==='ABCD'&&g.rows.every((r,k)=>r.getAttribute('qid')===g.id&&r.getAttribute('qtype')==='19'&&r.querySelector(MARKERS)?.getAttribute('data')==='ABCD'[k]&&/^\s*addChoice\s*\(\s*this\s*\)\s*;?\s*$/.test(r.getAttribute('onclick')||''))&&
+        !out.some(h=>h!==g&&g.scope.contains(h.scope)));
+    if(oral){
+      const anchors=sharedNodes.map(n=>{try{while(n.ownerDocument!==root.ownerDocument){n=n.ownerDocument.defaultView.frameElement;if(!n)return null;}return n;}catch(_){return null;}});
+      if(anchors.length&&anchors.every(n=>n&&(n.compareDocumentPosition(out[0].title)&4)))out.forEach((g,i)=>{g.oralNumber=i+1;g.oralAudioId=shared[0].audioId;});
+    }
+    return out;
   }
   function chapterGroups(root) {
     const reading=readingChoiceGroups(root);if(reading.length)return reading;
@@ -341,7 +353,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
     if(hint&&Number(hint[1])!==groups.length)return [];
     return groups;
   }
-  function groupsFor(root){const listening=genericListeningGroups(root);if(listening.length)return listening;const choices=chapterGroups(root);return choices.length?choices:blankGroups(root);}
+  function groupsFor(root){const reading=readingChoiceGroups(root);if(reading.length&&reading.every(g=>g.oralNumber))return reading;const listening=genericListeningGroups(root);if(listening.length)return listening;const choices=reading.length?reading:chapterGroups(root);return choices.length?choices:blankGroups(root);}
   function imageReview(asset){const r=asset._node&&sharedImageReviews.get(asset._node);return r&&r.sourceUrl===asset.sourceUrl?r.text:null;}
   const AUDIO_SELECTOR='audio,video,iframe,object,embed,a[href]';
   const audioLink=/\.(?:mp3|wav|m4a|aac|ogg|oga|opus|flac)(?:[?#]|$)/i;
@@ -430,7 +442,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
     ctx.runs[location].push({text:value,fontFamily:style.fontFamily||'sans-serif',fontStyle:style.fontStyle||'normal',fontWeight:style.fontWeight||'400',state});
   }
   function isSimpleText(rich){return rich.every(n=>typeof n==='string'||(n&&['strong','b','em','i'].includes(n.tag)&&isSimpleText(n.children||[])));}
-  function readingReview(q){return q._group?.kind==='reading-choice'&&!!q.sharedMaterial;}
+  function readingReview(q){return q._group?.kind==='reading-choice'&&q.stemSource!=='audio'&&!!q.sharedMaterial;}
   function reviewEligible(q){return q.warnings.includes(FONT_WARNING)&&!q.images.length&&!q.warnings.includes('子题题干边界未确认')&&!q.warnings.includes('阅读公共材料结构未确认')&&(q.stemSource==='audio'||readingReview(q)||!((q._runs?.shared||[]).some(r=>r.state!=='plain'||PUA.test(r.text))))&&isSimpleText(q.stemRich)&&q.options.every(o=>isSimpleText(o.rich))&&['single','multiple','boolean'].includes(q.type);}
   function validReview(q,draft){
     assert(reviewEligible(q),'该题不是可核对的纯文字选择题');
@@ -553,14 +565,14 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
   }
   function extractQuestion(root,sequence,frameKey,group=null) {
     const rows=group?group.rows:optionRows(root),ctx={warnings:new Set(),assets:[],runs:Object.create(null),backgroundScope:frameKey+':'+sequence};
-    const chapter=chapterQuestion(root),listening=group?.kind==='listening-single';
+    const chapter=chapterQuestion(root),listening=group?.kind==='listening-single',numberedOral=!!group?.oralNumber;
     if(group?.nestedListeningBlank)ctx.blankMarkers=new Map(group.blankMarkers.map((n,i)=>[n,i+1]));
     const header=group?group.header:chapter?owned(root,'.Zy_TItle')[0]:owned(root,'.mark_name,.Zy_TItle,.newZy_TItle,.question-stem,h3,h4')[0];
     let stemNode=group?(header?.querySelector('.fontLabel')||header||null):chapter?(header?.querySelector('.fontLabel')||header||root):(header||root);
     if (!header) ctx.warnings.add('题干结构未经明确识别，需人工核对');
-    let stemRich=listening?[]:stemNode?content(stemNode,ctx,'stem','script,style,.colorShallow,.question-type,.type_tit,.newTestType,.newZy_TItle,'+MARKERS+',.stem_answer,.answerBg,.Zy_ulTop,.qtDetail,.options,.option-list'):[];
+    let stemRich=listening||numberedOral?[]:stemNode?content(stemNode,ctx,'stem','script,style,.colorShallow,.question-type,.type_tit,.newTestType,.newZy_TItle,'+MARKERS+',.stem_answer,.answerBg,.Zy_ulTop,.qtDetail,.options,.option-list'):[];
     if(group?.ambiguous)ctx.warnings.add('子题题干边界未确认');
-    if (header&&!listening) {
+    if (header&&!listening&&!numberedOral) {
       for (let s=header.nextElementSibling;s && s.matches('p,figure,picture,img,canvas,div');s=s.nextElementSibling) {
         if (group&&!group.scope.contains(s) || clean(s.textContent) || s.matches('.stem_answer,.answerBg') || s.querySelector('.answerBg,input,textarea') || !s.matches('img,canvas') && !s.querySelector('img,canvas')) break;
         stemRich=stemRich.concat(content(s,ctx,'stem'));
@@ -648,12 +660,12 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
       sharedMaterial=clean(richText(sharedRich))+(verified.length?'\n'+verified.join('\n'):'');
     }else sharedMaterial=clean(richText(sharedRich));
     // Oral questions: the page deliberately contains only the option groups.
-    const spoken=!!(listening&&audios.length===1&&!audios[0].missing||group&&!header&&!clean(richText(stemRich))&&group.id&&group.scope!==root&&groups.length>=2&&
+    const spoken=!!(numberedOral&&audios.length===1&&!audios[0].missing&&audios[0].audioId===group.oralAudioId||listening&&audios.length===1&&!audios[0].missing||group&&!header&&!clean(richText(stemRich))&&group.id&&group.scope!==root&&groups.length>=2&&
       groups.every(g=>g.id&&g.scope!==root&&!g.header)&&new Set(groups.map(g=>g.id)).size===groups.length&&
       audios.length===1&&audioEvidence([...outerShared,...commonAudio]).some(a=>a.audioId===audios[0].audioId)&&
       rows.length>=3&&rows.every(r=>r.getAttribute('qid')===group.id&&r.matches('li[qid][qtype]')&&r.parentElement?.matches('ul.Zy_ulTop')&&/^\s*addChoice\s*\(\s*this\s*\)\s*;?\s*$/.test(r.getAttribute('onclick')||''))&&
       (type==='single'||type==='unsupported'));
-    if(spoken){type='single';typeSource=listening?'numbered-listening-group':'existing-spoken-group';for(const warning of ['题干结构未经明确识别，需人工核对','子题题干边界未确认','未识别题型'])ctx.warnings.delete(warning);}
+    if(spoken){type='single';typeSource=numberedOral?'numbered-chapter-listening-child':listening?'numbered-listening-group':'existing-spoken-group';for(const warning of ['题干结构未经明确识别，需人工核对','子题题干边界未确认','未识别题型'])ctx.warnings.delete(warning);}
     if(audios.some(a=>a.missing)||!audios.length&&/听力(?:理解|测试|材料|题)|listening comprehension|listen and (?:choose|answer)/i.test(sharedMaterial+' '+clean(richText(stemRich))))ctx.warnings.add('听力音频地址未取得');
     if (pid.conflict) ctx.warnings.add('平台题目身份属性冲突');
     if (!spoken&&!clean(richText(stemRich))) ctx.warnings.add('题干为空');
@@ -664,7 +676,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
     if (type==='boolean' && (options.length!==2 || !options.some(function (o) {return o.semantic===true;}) || !options.some(function (o) {return o.semantic===false;}))) ctx.warnings.add('判断题可见对错语义不唯一');
     if (['blank','essay'].includes(type) && !slots.length) ctx.warnings.add('输入控件或富文本编辑器未适配');
     if (type==='essay' && slots.length!==1) ctx.warnings.add('简答题输入控件数量不唯一');
-    const q={questionId:'q'+String(sequence).padStart(4,'0'),platformQid:pid.id,platformNumber:numberMatch?numberMatch[1]:null,sequence,type,typeSource,stemSource:spoken?'audio':'dom',audioQuestionNumber:spoken?(listening?group.number:groups.findIndex(g=>g.id===group.id)+1):null,stem:clean(richText(stemRich)),stemRich,options,images:ctx.assets,audios,sharedMaterial,sharedRich,_scope:group?.scope||root,_group:group,
+    const q={questionId:'q'+String(sequence).padStart(4,'0'),platformQid:pid.id,platformNumber:numberMatch?numberMatch[1]:null,sequence,type,typeSource,stemSource:spoken?'audio':'dom',audioQuestionNumber:spoken?(numberedOral?group.oralNumber:listening?group.number:groups.findIndex(g=>g.id===group.id)+1):null,stem:clean(richText(stemRich)),stemRich,options,images:ctx.assets,audios,sharedMaterial,sharedRich,_scope:group?.scope||root,_group:group,
       blankCount:slots.length,...(type==='blank'?{slotKeys:slots.map(s=>[s.kind,s.node.id||'',s.node.getAttribute('name')||''])}:{}),frameKey,incomplete:ctx.warnings.size>0,warnings:Array.from(ctx.warnings),_root:root,_slots:slots,_runs:ctx.runs,_backgroundEvidence:ctx.backgroundEvidence||[],pageLayout:chapter?'chapter':'generic',_identityEvidence:{mode:pid.mode||'unknown',attributes:pid.evidence||[],uniqueSlots:!!pid.uniqueSlots,conflict:pid.conflict}};
     q.fingerprint=questionSignature(q); return useTextReview(q);
   }
@@ -1019,7 +1031,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
   }
   function aiRequestEvidence(req,questions){
     const p=aiRequestPreview(req),rows=p.data?.questions||[];
-    return {model:p.model,host:p.host,bodyBytes:p.bodyBytes,questionCount:p.questionCount,mediaCount:p.media.length,sharedMaterialQuestionCount:rows.filter(q=>typeof q.sharedMaterial==='string'&&q.sharedMaterial.trim()).length,verifiedSharedImageCount:questions.reduce((n,q)=>n+(q.images||[]).filter(a=>a.location==='shared'&&a.verifiedText).length,0),verifiedSharedTextIncludedCount:questions.reduce((n,q)=>n+(q.images||[]).filter(a=>a.location==='shared'&&a.verifiedText&&rows.some(r=>r.questionId===q.questionId&&r.sharedMaterial?.includes(a.verifiedText))).length,0),sharedMaterialChars:rows.reduce((n,q)=>n+(q.sharedMaterial||'').length,0),audioTranscriptCount:p.data?.audioTranscripts?.length||0};
+    return {model:p.model,host:p.host,bodyBytes:p.bodyBytes,questionCount:p.questionCount,mediaCount:p.media.length,sharedMaterialQuestionCount:rows.filter(q=>typeof q.sharedMaterial==='string'&&q.sharedMaterial.trim()).length,verifiedSharedImageCount:questions.reduce((n,q)=>n+(q.images||[]).filter(a=>a.location==='shared'&&a.verifiedText).length,0),verifiedSharedTextIncludedCount:questions.reduce((n,q)=>n+(q.images||[]).filter(a=>a.location==='shared'&&a.verifiedText&&rows.some(r=>r.questionId===q.questionId&&r.sharedMaterial?.includes(a.verifiedText))).length,0),sharedMaterialChars:rows.reduce((n,q)=>n+(q.sharedMaterial||'').length,0),audioTranscriptCount:p.data?.audioTranscripts?.length||0,audioTranscriptChars:(p.data?.audioTranscripts||[]).reduce((n,a)=>n+(typeof a.text==='string'?a.text.length:0),0),audioTranscriptLengths:(p.data?.audioTranscripts||[]).map(a=>typeof a.text==='string'?a.text.length:0),audioQuestionNumbers:rows.filter(q=>q.stemSource==='audio').map(q=>({sequence:q.sequence,number:q.audioQuestionNumber,linkedTranscript:(q.audios||[]).some(a=>(p.data?.audioTranscripts||[]).some(t=>t.audioId===a.audioId))}))};
   }
   function safeAsrEndpoint(endpoint,model){
     const u=new URL(safeEndpoint('compatible',endpoint,model));
@@ -1414,9 +1426,11 @@ let classification='unknown';
       q.audios?.length===1&&!q.audios[0].missing&&groups.length>=2&&groups.every(g=>g.id&&g.scope!==q._root&&!g.header&&g.rows.length>=3&&g.rows.every(r=>clean(r.getAttribute('qtype'))===code&&/^\s*addChoice\s*\(\s*this\s*\)\s*;?\s*$/.test(r.getAttribute('onclick')||'')))&&
       new Set(groups.map(g=>g.id)).size===groups.length&&q.options.length>=3);
     if(classification==='unknown'&&uniform&&/^[0-9]{1,4}$/.test(code||'')&&oralEvidence)classification='oral-structure';
+    const numberedOralEvidence=!!(code==='19'&&q.type==='single'&&q.stemSource==='audio'&&q._group?.oralNumber===q.audioQuestionNumber&&q.audios?.length===1&&!q.audios[0].missing&&groups.length>=2&&groups.every((g,i)=>g.oralNumber===i+1&&g.oralAudioId===q.audios[0].audioId)&&groups.some(g=>g.id===q.platformQid&&g.scope===q._scope&&g.oralNumber===q.audioQuestionNumber)&&q.options.length===4&&q.options.map(o=>o.rawToken).join('')==='ABCD');
+    if(classification==='unknown'&&numberedOralEvidence)classification='numbered-chapter-oral-structure';
     const readingEvidence=!!(q.type==='boolean'&&q._group?.kind==='reading-choice'&&q._group.declaredType==='boolean'&&q.options.length===2&&new Set(q.options.map(o=>o.rawToken)).size===2&&q.options.every(o=>['true','false'].includes(o.rawToken)&&o._row.closest('.readCompreHensionItem')===q._scope&&/^\s*addChoice\s*\(\s*this\s*\)\s*;?\s*$/.test(o._row.getAttribute('onclick')||'')));
     if(classification==='unknown'&&uniform&&/^[0-9]{1,4}$/.test(code||'')&&readingEvidence)classification='reading-boolean-structure';
-    return {expectedType:q.type,expectedCode:({single:'0',multiple:'1',boolean:'3'})[q.type]||null,rawCodes:raw.map(safeTypeCode),uniform,classification,oralEvidence,readingEvidence,accepted:['exact','oral-structure','reading-boolean-structure'].includes(classification)};
+    return {expectedType:q.type,expectedCode:({single:'0',multiple:'1',boolean:'3'})[q.type]||null,rawCodes:raw.map(safeTypeCode),uniform,classification,oralEvidence,numberedOralEvidence,readingEvidence,accepted:['exact','oral-structure','numbered-chapter-oral-structure','reading-boolean-structure'].includes(classification)};
   }
   function chapterControlEvidence(q) {
     const typeEvidence=chapterTypeEvidence(q),expectedType=typeEvidence.expectedCode;
@@ -1466,7 +1480,7 @@ let classification='unknown';
     const root=q._root,scope=q._scope||root;
     const headers=list(root,'div,p,span,i,label,strong,h3,h4,section,li,header').filter(n=>present(n)&&listeningHeader(n)!==null);
     const lists=list(root,'ul.Zy_ulTop').filter(present);
-    return {explicitHeaders:headers.filter(n=>!headers.some(m=>m!==n&&n.contains(m))).map(listeningHeader).slice(0,50),optionLists:lists.slice(0,50).map(n=>({inScope:scope.contains(n),choiceClass:n.classList.contains('choice'),rows:Array.from(n.children).filter(r=>r.matches('li')&&present(r)).length,labels:Array.from(n.children).filter(r=>r.matches('li')&&present(r)).map(r=>listeningRowEvidence(r)?.label||null),rowQidCount:Array.from(n.children).filter(r=>r.hasAttribute('qid')||r.hasAttribute('data-qid')).length,handlerCount:Array.from(n.children).filter(r=>r.hasAttribute('onclick')).length})),scopeTag:scope.localName,syntheticId:!!q._group?.syntheticId};
+    return {explicitHeaders:headers.filter(n=>!headers.some(m=>m!==n&&n.contains(m))).map(listeningHeader).slice(0,50),optionLists:lists.slice(0,50).map(n=>({inScope:scope.contains(n),choiceClass:n.classList.contains('choice'),rows:Array.from(n.children).filter(r=>r.matches('li')&&present(r)).length,labels:Array.from(n.children).filter(r=>r.matches('li')&&present(r)).map(r=>listeningRowEvidence(r)?.label||null),rowQidCount:Array.from(n.children).filter(r=>r.hasAttribute('qid')||r.hasAttribute('data-qid')).length,handlerCount:Array.from(n.children).filter(r=>r.hasAttribute('onclick')).length})),scopeTag:scope.localName,syntheticId:!!q._group?.syntheticId,numberedChapterOral:!!q._group?.oralNumber,oralNumber:q._group?.oralNumber||null,sharedAudioMatches:!!q._group?.oralAudioId&&q.audios.some(a=>a.audioId===q._group.oralAudioId)};
   }
   function questionReport(q) {
     return {sequence:q.sequence,type:q.type,typeSource:q.typeSource||'unknown',options:q.options.length,incomplete:q.incomplete,images:q.images.length,audioCount:(q.audios||[]).length,audioSources:(q.audios||[]).filter(a=>!!a.sourceUrl).length,grouped:!!q._group,stemSource:q.stemSource||'dom',audioQuestionNumber:q.audioQuestionNumber||null,
