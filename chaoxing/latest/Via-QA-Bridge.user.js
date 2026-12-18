@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Via 学习通题答桥
 // @namespace    via-qa-bridge
-// @version      1.2.33
+// @version      1.2.34
 // @updateURL    https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @description  当前页题目导出、可配置 AI API 分批解题、答案文件导入与人工确认填写；不自动提交。
@@ -36,7 +36,7 @@
   }
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
-  const VERSION = '1.2.33';
+  const VERSION = '1.2.34';
 const UPDATE_KEY='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA5KbAZfoYz46A8whTGkYFEcLrt+nKyjlAmlyE3UZf4OVeX2vUMtdFb+4uXW/uFmBfNN8thY20VwqjlM/+cufvQ==';
 const UPDATE_REPO='haod-w/-via-scripts', RAW='https://raw.githubusercontent.com/'+UPDATE_REPO+'/main/';
 const SOURCES=[['JSDMirror','https://cdn.jsdmirror.com/gh/'+UPDATE_REPO+'@main/'],['GH-Proxy','https://gh-proxy.com/'+RAW],['GHFast','https://ghfast.top/'+RAW],['OnMicrosoft','https://jsd.onmicrosoft.cn/gh/'+UPDATE_REPO+'@main/'],['jsDelivr','https://cdn.jsdelivr.net/gh/'+UPDATE_REPO+'@main/'],['GitHub',RAW]];
@@ -519,6 +519,9 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
       const tag=node.localName;
       if(editors.some(c=>c===node||c.contains(node)))return [];
       if(ctx.blankMarkers?.has(node))return [' [空'+ctx.blankMarkers.get(node)+'] '];
+      // A normal collapsed UEditor display is answer UI, not question text.
+      if(node.matches('.blankItemInp')&&editors.some(c=>c.closest('.textDIV')?.parentElement===node)&&!(ctx.blankMarkers&&Array.from(ctx.blankMarkers.keys()).some(n=>node.contains(n))))return [];
+      if(node.matches('.blankItemInp > .InpDIV')&&editors.some(c=>c.closest('.textDIV')?.parentElement===node.parentElement))return [];
       if (node!==root && ((typeof exclude==='function'?exclude(node):node.matches(exclude || 'script,style')) || node.matches('script,style,noscript,template,input,button,textarea,select,.rightAnswerContent,.stuAnswerContent,.qtAnalysis,.analysisContent'))) return [];
       const cs=node.ownerDocument.defaultView.getComputedStyle(node);
       if (cs.display==='none' || cs.visibility==='hidden' || node.hidden) return [];
@@ -1426,7 +1429,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
   }
   function safeControlReason(err) {
     const reason=String(err?.message||'');
-    const known=['未适配的控件','听力选项仅有展示结构，需人工作答','UEditor 容器已移除','UEditor 不属于当前题目','UEditor 实例已替换或未注册','UEditor 尚未初始化','UEditor 编辑框架不属于当前题目','UEditor 编辑框架未加载或不可访问','UEditor 编辑文档与实例不一致','UEditor 实际编辑框架不可见','UEditor 实际编辑区尚未就绪','UEditor 编辑区不属于当前题目','UEditor 实际编辑区不可见','UEditor 编辑区只读或不可操作','UEditor 外层框架不可见或不可访问','UEditor 内容读取失败','UEditor API 与实际编辑区内容不一致','UEditor 存在非文本内容，请人工核对','UEditor 编辑区检查异常','输入空位变化','控件已移除或不可见','控件不可操作','控件可能导致导航或提交','选项已离开原题目','角色不匹配','部分 ARIA 状态且无可靠的内部作答值','无效的 aria-checked 状态','部分 ARIA 与内部作答值矛盾','自定义作答状态缺少已知结构','章节题型属性缺失','章节题型属性不一致','章节题型与内部分类冲突','章节题型编码未确认','选中状态与内部作答值不一致','没有可核验的 ARIA 或选中类与内部作答值','单选状态冲突','判断题语义不唯一','本题隐藏作答值不唯一','隐藏作答值不属于本题','内部作答 token 缺失或重复','内部作答值不能映射到当前选项','多选内部作答值格式未识别','多选内部作答值冲突','原生控件不足','原生控件不可操作','原生控件类型不一致','单选组不明确','单选组跨题或有额外控件','原生控件ARIA状态不完整','原生与ARIA状态矛盾','原生状态与内部作答值不一致','当前子题身份无法唯一定位','当前题目结构已改变','点击未形成预期选择','操作后中间状态与预期不同','页面回读与期望答案不一致','延迟回读失败或控件更新','结束时页面答案已改变'];
+    const known=['未适配的控件','听力选项仅有展示结构，需人工作答','UEditor 容器已移除','UEditor 不属于当前题目','UEditor 实例已替换或未注册','UEditor 尚未初始化','UEditor 编辑框架不属于当前题目','UEditor 编辑框架未加载或不可访问','UEditor 编辑文档与实例不一致','UEditor 实际编辑框架不可见','UEditor 实际编辑区尚未就绪','UEditor 编辑区不属于当前题目','UEditor 实际编辑区不可见','UEditor 编辑区只读或不可操作','UEditor 外层框架不可见或不可访问','UEditor 内容读取失败','UEditor API 与实际编辑区内容不一致','UEditor 折叠输入区与编辑器内容不一致','UEditor 输入入口未能激活实际编辑区','UEditor 编辑器未激活，禁止写入','UEditor 激活后已有不同答案，请人工处理','UEditor 存在非文本内容，请人工核对','UEditor 编辑区检查异常','输入空位变化','控件已移除或不可见','控件不可操作','控件可能导致导航或提交','选项已离开原题目','角色不匹配','部分 ARIA 状态且无可靠的内部作答值','无效的 aria-checked 状态','部分 ARIA 与内部作答值矛盾','自定义作答状态缺少已知结构','章节题型属性缺失','章节题型属性不一致','章节题型与内部分类冲突','章节题型编码未确认','选中状态与内部作答值不一致','没有可核验的 ARIA 或选中类与内部作答值','单选状态冲突','判断题语义不唯一','本题隐藏作答值不唯一','隐藏作答值不属于本题','内部作答 token 缺失或重复','内部作答值不能映射到当前选项','多选内部作答值格式未识别','多选内部作答值冲突','原生控件不足','原生控件不可操作','原生控件类型不一致','单选组不明确','单选组跨题或有额外控件','原生控件ARIA状态不完整','原生与ARIA状态矛盾','原生状态与内部作答值不一致','当前子题身份无法唯一定位','当前题目结构已改变','点击未形成预期选择','操作后中间状态与预期不同','页面回读与期望答案不一致','延迟回读失败或控件更新','结束时页面答案已改变'];
     return known.includes(reason)?reason:'其他控件检查失败（已脱敏）';
   }
   // Missing role is not an indication of the checked state. Only accept the
@@ -1487,7 +1490,7 @@ let classification='unknown';
   }
   function controlReport(q) {
     const adapter=adapterFor(q);let supported=false,controlReason=null;
-    try{adapter.read();supported=true;}catch(err){controlReason=safeControlReason(err);}
+    try{if(adapter instanceof TextInputAdapter)adapter.preflight();else adapter.read();supported=true;}catch(err){controlReason=safeControlReason(err);}
     return {adapter:adapter.name,supported,controlReason};
   }
   function unknownStructure(q){
@@ -1655,10 +1658,33 @@ let classification='unknown';
     const triggers=list(scope,'button,[role=button],a[href],[onclick],[tabindex]').filter(n=>present(n)&&!n.disabled&&!n.closest('[inert],[aria-disabled=true]')&&!n.closest('.edui-editor'));
     return {visibleInputs:inputs.length,visibleTriggers:triggers.length};
   }
+  // Recognize only the observed same-slot collapsed UI. Never force styles or
+  // write the platform's hidden answer fields.
+  function collapsedEditorCandidate(q,slot,frame){
+    try{
+      if(q.type!=='blank'||slot.kind!=='ueditor'||!frame)return null;
+      const node=slot.node,scope=q._scope||q._root,panel=node.closest('.textDIV'),wrap=panel?.parentElement;
+      const group=wrap?.closest('ul.Zy_ulTk'),w=node.ownerDocument.defaultView;
+      if(!wrap?.matches('.blankItemInp')||!group||!scope.contains(group)||!q._root.contains(group)||!node.contains(frame)||node.querySelectorAll('iframe').length!==1)return null;
+      if(q._slots.filter(s=>wrap.contains(s.node)).length!==1)return null;
+      const children=Array.from(wrap.children),panels=children.filter(n=>n.matches('.textDIV')),entries=children.filter(n=>n.matches('div.InpDIV'));
+      if(panels.length!==1||panels[0]!==panel||entries.length!==1||w.getComputedStyle(panel).display!=='none')return null;
+      const trigger=entries[0];usable(trigger);
+      if(trigger.closest('[aria-readonly=true]')||w.getComputedStyle(trigger).pointerEvents==='none'||trigger.querySelector('a[href],button,input,textarea,select,[contenteditable=true]'))return null;
+      for(let n=frame;n&&n!==panel;n=n.parentElement){
+        const s=w.getComputedStyle(n);
+        if(n.hasAttribute('hidden')||n.hasAttribute('inert')||n.getAttribute('aria-disabled')==='true'||n.getAttribute('aria-readonly')==='true'||s.display==='none'||['hidden','collapse'].includes(s.visibility)||s.contentVisibility==='hidden')return null;
+      }
+      return {trigger,panel};
+    }catch(_){return null;}
+  }
+  // Blank caret fillers only; preserve all differences in nonempty text.
+  function editorPlainText(raw){return /^[\s\u200B\uFEFF]*$/.test(raw)?'':raw;}
   function editorSurface(q,slot) {
     const node=slot.node,editor=slot.editor,scope=q._scope||q._root;
     const evidence={containerConnected:!!node?.isConnected,containerVisible:false,containerOwned:false,registered:false,ready:false,bodyPresent:false,bodyConnected:false,framePresent:false,frameAccessible:null,frameOwned:null,frameVisible:null,bodyOwned:false,editable:false,disabled:false,outerFramesVisible:null,readable:false};
-    const fail=reason=>({evidence:{...evidence,editorState:reason==='UEditor 实际编辑框架不可见'?'hidden-awaiting-manual-check':'blocked'},reason,body:null});
+    let collapsed=null,canActivate=false;
+    const fail=reason=>({evidence:{...evidence,editorState:canActivate?'collapsed-needs-active-read':reason==='UEditor 实际编辑框架不可见'?'hidden-awaiting-manual-check':'blocked'},reason,body:null,activationPending:canActivate,trigger:canActivate?collapsed.trigger:null});
     try {
       if(!node?.isConnected)return fail('UEditor 容器已移除');
       evidence.containerVisible=present(node);evidence.containerLayout=layoutEvidence(node);
@@ -1689,13 +1715,13 @@ let classification='unknown';
       evidence.rawBodyMatchesFrame=frame&&body?frame.contentDocument===body.ownerDocument:null;
       evidence.manualActivationCandidates=visibleEditorCandidates(scope);
       if(frame){
-        evidence.frameOwned=frame.ownerDocument===node.ownerDocument&&scope.contains(frame)&&q._root.contains(frame);
+        evidence.frameOwned=frame.ownerDocument===node.ownerDocument&&node.contains(frame)&&scope.contains(frame)&&q._root.contains(frame);
         try{evidence.frameAccessible=!!frame.contentDocument?.body;}catch(_){evidence.frameAccessible=false;}
         evidence.frameVisible=present(frame);
       }
       if(!evidence.ready)return fail('UEditor 尚未初始化');
       if(frame){
-        evidence.frameOwned=frame.ownerDocument===node.ownerDocument&&scope.contains(frame)&&q._root.contains(frame);
+        evidence.frameOwned=frame.ownerDocument===node.ownerDocument&&node.contains(frame)&&scope.contains(frame)&&q._root.contains(frame);
         if(!evidence.frameOwned)return fail('UEditor 编辑框架不属于当前题目');
         let fd=null;try{fd=frame.contentDocument;void frame.contentWindow.location.href;}catch(_){}
         evidence.frameAccessible=!!fd?.body;
@@ -1704,11 +1730,11 @@ let classification='unknown';
         if(body.ownerDocument!==fd||!fd.body.contains(body))return fail('UEditor 编辑文档与实例不一致');
         evidence.frameVisible=present(frame);
         if(!evidence.frameVisible){
-          // Identity is verified independently of layout. Visibility remains a
-          // hard operation gate; a hidden editor is not proof of permission.
           evidence.bodyOwned=true;
-          evidence.hiddenFrameDiagnostic={state:'hidden-editor',rawEditable:evidence.rawBodyEditable,layoutBlockers:evidence.frameLayout?.blockers||[],requiresManualStateComparison:true};
-          return fail('UEditor 实际编辑框架不可见');
+          collapsed=collapsedEditorCandidate(q,slot,frame);
+          evidence.hiddenFrameDiagnostic={state:collapsed?'known-collapsed-ui':'hidden-editor',rawEditable:evidence.rawBodyEditable,layoutBlockers:evidence.frameLayout?.blockers||[],requiresManualStateComparison:!collapsed};
+          evidence.activationEntryPresent=!!collapsed;
+          if(!collapsed)return fail('UEditor 实际编辑框架不可见');
         }
         evidence.bodyOwned=true;
       }else if(body){evidence.bodyOwned=body.ownerDocument===node.ownerDocument&&scope.contains(body)&&q._root.contains(body);}
@@ -1720,9 +1746,10 @@ let classification='unknown';
       // A blank iframe body may have zero height, but the visible iframe is the editing surface.
       const bodyShown=!!style&&style.display!=='none'&&style.visibility!=='hidden'&&style.visibility!=='collapse'&&!body.closest('[hidden],[inert]');
       if(!bodyShown||(!frame&&!present(body)))return fail('UEditor 实际编辑区不可见');
-      evidence.editable=body.isContentEditable||body.ownerDocument.designMode==='on';
+      const bodyEditable=body.isContentEditable||body.ownerDocument.designMode==='on';
+      evidence.editable=!collapsed&&bodyEditable;
       evidence.disabled=!!(node.closest('[aria-disabled=true],[inert],[hidden]')||frame?.closest('[aria-disabled=true],[inert],[hidden]')||body.closest('[aria-disabled=true],[inert]')||editor.options?.readonly===true||editor.options?.readOnly===true||editor._disabled===true||editor.disabled===true);
-      if(evidence.disabled||!evidence.editable)return fail('UEditor 编辑区只读或不可操作');
+      if(evidence.disabled||!bodyEditable||node.closest('[aria-readonly=true]')||body.closest('[aria-readonly=true]')||frame?.closest('[aria-readonly=true]'))return fail('UEditor 编辑区只读或不可操作');
       // Validate the visible ancestor frames as well, not viewport intersection.
       let d=node.ownerDocument;evidence.outerFramesVisible=true;
       for(let depth=0;depth<12;depth++){
@@ -1733,15 +1760,24 @@ let classification='unknown';
         d=outer.ownerDocument;if(depth===11)evidence.outerFramesVisible=false;
       }
       if(!evidence.outerFramesVisible)return fail('UEditor 外层框架不可见或不可访问');
+      canActivate=!!collapsed;
       // Do not silently treat a failed content read as an empty answer.
       let html;try{html=editor.getContent();}catch(_){return fail('UEditor 内容读取失败');}
       if(typeof html!=='string')return fail('UEditor 内容读取失败');
       evidence.readable=true;
       // Protect existing non-text content too, even if getContent text is empty.
-      const plain=htmlText(html,node.ownerDocument),rendered=htmlText(body.innerHTML,node.ownerDocument);
+      const apiRaw=htmlText(html,node.ownerDocument),bodyRaw=htmlText(body.innerHTML,node.ownerDocument);
+      const plain=editorPlainText(apiRaw),rendered=editorPlainText(bodyRaw);
+      evidence.contentReadEvidence={apiTextLength:apiRaw.length,bodyTextLength:bodyRaw.length,normalizedEqual:plain===rendered,blankFillerNormalized:apiRaw!==plain||bodyRaw!==rendered};
       if(plain!==rendered)return fail('UEditor API 与实际编辑区内容不一致');
       if(!plain&&body.querySelector('img,video,audio,iframe,object,embed,canvas,svg,table,math'))return fail('UEditor 存在非文本内容，请人工核对');
-      return {evidence:{...evidence,editorState:'active-editable'},reason:null,body,value:plain};
+      if(collapsed){
+        const shown=editorPlainText(htmlText(collapsed.trigger.innerHTML,node.ownerDocument));
+        evidence.contentReadEvidence.collapsedDisplayTextLength=shown.length;
+        evidence.contentReadEvidence.collapsedDisplayMatches=shown===plain;
+        if(shown!==plain||(!shown&&collapsed.trigger.querySelector('img,video,audio,iframe,object,embed,canvas,svg,table,math')))return fail('UEditor 折叠输入区与编辑器内容不一致');
+      }
+      return {evidence:{...evidence,editorState:collapsed?'collapsed-ready':'active-editable'},reason:null,body,value:plain,activationPending:canActivate,trigger:collapsed?.trigger||null};
     }catch(_){return fail('UEditor 编辑区检查异常');}
   }
   function textSlotReport(q){return q._slots.map(slot=>{
@@ -1750,29 +1786,69 @@ let classification='unknown';
     return {kind:slot.kind,connected:!!slot.node?.isConnected,visible:present(slot.node),reason};
   });}
   class TextInputAdapter {
-    constructor(q) {this.q=q;this.name='TextInputAdapter';}
-    read() {
-      assert(this.q._slots.length===this.q.blankCount && this.q.blankCount>0,'输入空位变化');
-      return this.q._slots.map((slot)=>{
-        if (slot.kind==='ueditor') {
-          const state=editorSurface(this.q,slot);assert(!state.reason,state.reason);return state.value;
-        }
-        usable(slot.node);
-        return slot.kind==='editable'?(slot.node.innerText || '').replace(/\r\n/g,'\n').trim():slot.node.value.replace(/\r\n/g,'\n').trim();
-      });
+    constructor(q){this.q=q;this.name='TextInputAdapter';}
+    checkSlots(){assert(this.q._slots.length===this.q.blankCount&&this.q.blankCount>0,'输入空位变化');}
+    readSlot(i,activeOnly=false){
+      const slot=this.q._slots[i];
+      if(slot.kind==='ueditor'){
+        const s=editorSurface(this.q,slot);assert(!s.reason,s.reason);
+        if(activeOnly)assert(!s.activationPending&&s.evidence.editorState==='active-editable','UEditor 编辑器未激活，禁止写入');
+        return s.value;
+      }
+      usable(slot.node);
+      return slot.kind==='editable'?(slot.node.innerText||'').replace(/\r\n/g,'\n').trim():slot.node.value.replace(/\r\n/g,'\n').trim();
     }
-    write(i,text) {
+    read(){this.checkSlots();return this.q._slots.map((_,i)=>this.readSlot(i));}
+    preflight(){
+      this.checkSlots();let pending=0;
+      for(let i=0;i<this.q._slots.length;i++){
+        const slot=this.q._slots[i];if(slot.kind!=='ueditor'){this.readSlot(i);continue;}
+        const s=editorSurface(this.q,slot);
+        if(s.activationPending){pending++;continue;}
+        assert(!s.reason,s.reason);
+      }
+      return {pending};
+    }
+    async activate(i,check=()=>{}){
+      this.checkSlots();check();const slot=this.q._slots[i];if(slot.kind!=='ueditor')return;
+      let s=editorSurface(this.q,slot);
+      if(!s.activationPending){assert(!s.reason,s.reason);return;}
+      // Only the unique normal visible entry, after explicit fill confirmation.
+      usable(s.trigger);check();s.trigger.click();
+      const transient=new Set(['UEditor 实际编辑框架不可见','UEditor 实际编辑区尚未就绪','UEditor 尚未初始化','UEditor API 与实际编辑区内容不一致','UEditor 内容读取失败','UEditor 折叠输入区与编辑器内容不一致']);
+      for(let t=0;t<=20;t++){
+        check();s=editorSurface(this.q,slot);
+        if(!s.reason&&!s.activationPending&&s.evidence.editorState==='active-editable')return;
+        if(s.reason&&!transient.has(s.reason))throw Error(s.reason);
+        if(t<20)await sleep(50);
+      }
+      if(!s.activationPending&&s.reason)throw Error(s.reason);
+      throw Error('UEditor 输入入口未能激活实际编辑区');
+    }
+    async readForWrite(check=()=>{},verifyIdentity=()=>{}){
+      this.checkSlots();const values=[];
+      // Check every slot actively before writing any answer.
+      for(let i=0;i<this.q._slots.length;i++){
+        check();verifyIdentity();await this.activate(i,check);check();verifyIdentity();
+        values.push(this.readSlot(i,true));
+      }
+      return values;
+    }
+    write(i,text,onMutation=()=>{}){
       const slot=this.q._slots[i],node=slot.node,w=node.ownerDocument.defaultView;
-      if (slot.kind==='ueditor') {
-        const state=editorSurface(this.q,slot);assert(!state.reason,state.reason);
+      if(slot.kind==='ueditor'){
+        const s=editorSurface(this.q,slot);assert(!s.reason,s.reason);
+        assert(!s.activationPending&&s.evidence.editorState==='active-editable','UEditor 编辑器未激活，禁止写入');
+        const wanted=String(text).replace(/\r\n/g,'\n').trim();
+        assert(!s.value.trim()||s.value===wanted,'UEditor 激活后已有不同答案，请人工处理');
         const div=node.ownerDocument.createElement('div');div.textContent=text;
-        slot.editor.setContent(div.innerHTML.replace(/\n/g,'<br>'));
-        if (typeof slot.editor.sync==='function') slot.editor.sync();
-        if (typeof slot.editor.fireEvent==='function') slot.editor.fireEvent('blur');
-      } else {
+        onMutation();slot.editor.setContent(div.innerHTML.replace(/\n/g,'<br>'));
+        if(typeof slot.editor.sync==='function')slot.editor.sync();
+        if(typeof slot.editor.fireEvent==='function')slot.editor.fireEvent('blur');
+      }else{
         usable(node);
-        if (slot.kind==='editable') node.innerText=text;
-        else {const proto=node.localName==='textarea'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;assert(setter,'浏览器不支持原生输入 setter');setter.call(node,text);}
+        if(slot.kind==='editable'){onMutation();node.innerText=text;}
+        else{const proto=node.localName==='textarea'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;assert(setter,'浏览器不支持原生输入 setter');onMutation();setter.call(node,text);}
         node.dispatchEvent(new w.Event('input',{bubbles:true}));node.dispatchEvent(new w.Event('change',{bubbles:true}));node.dispatchEvent(new w.Event('blur',{bubbles:false}));
       }
     }
@@ -1944,7 +2020,7 @@ let classification='unknown';
         const a=this.answerFile.answers.find(function (v) {return v.questionId===q.questionId;});
         const item={questionId:q.questionId,sequence:q.sequence,type:q.type,stem:q.stem,selected:true,ready:false,code:'missing',validationStage:'answer-missing',message:'缺少答案'};
         if (!a) return item;
-        try {item.validationStage='answer-validation';Object.assign(item,validateAnswer(a,q));if(item.ready){item.validationStage='control-validation';const adapter=adapterFor(current.mapped.get(q.questionId));item.adapter=adapter.name;adapter.read();item.message='身份、原文与控件检查通过';item.code='ready';item.validationStage='ready';if(item.adapter==='TextInputAdapter')item.controlState='active-editable';}}
+        try {item.validationStage='answer-validation';Object.assign(item,validateAnswer(a,q));if(item.ready){item.validationStage='control-validation';const adapter=adapterFor(current.mapped.get(q.questionId));item.adapter=adapter.name;const preflight=adapter instanceof TextInputAdapter?adapter.preflight():(adapter.read(),null);item.message=preflight?.pending?'身份、原文与折叠入口检查通过；确认后尝试正常激活，再检查内容':'身份、原文与控件检查通过';item.code='ready';item.validationStage='ready';if(preflight)item.controlState=preflight.pending?'collapsed-ready':'active-editable';}}
         catch (err) {item.ready=false;item.code='blocked';item.message=err.message;
           if(item.validationStage==='control-validation'&&err.message==='UEditor 实际编辑框架不可见')item.controlState='hidden-awaiting-manual-check';
         }
@@ -1971,7 +2047,10 @@ let classification='unknown';
             const state=this.current();
             const q=state.mapped.get(id),a=this.answerFile.answers.find(function (v) {return v.questionId===id;});
             assert(a,'缺少答案');const answer=validateAnswer(a,original);if(!answer.ready){result.message=answer.message;continue;}
-            result.stage='控件定位';const adapter=adapterFor(q),before=adapter.read();result.adapter=adapter.name;
+            result.stage='控件定位';const adapter=adapterFor(q);result.adapter=adapter.name;
+            const guard=()=>{assert(!this.stopped,'用户停止');assert(this.contextKey()===this.batch.contextKey,'页面地址已改变');};
+            const verifyIdentity=()=>extractLiveQuestion(q);
+            const before=adapter instanceof TextInputAdapter?await adapter.readForWrite(guard,verifyIdentity):adapter.read();
             const choice=['single','multiple','boolean'].includes(q.type);
             const wanted=choice?q.options.map(function(o){return answer.selectedIds.includes(o.optionId);}):answer.values.map(function(v){return v.replace(/\r\n/g,'\n').trim();});
             if(equal(before,wanted)){result.code='existing-same';result.pageConfirmed=true;result.message='原本已有相同答案；页面状态已确认';continue;}
@@ -1990,7 +2069,13 @@ let classification='unknown';
                 else assert(equal(adapter.read(),wanted),'点击未形成预期选择');
               }
             } else {
-              for(let i=0;i<wanted.length;i++){assert(!this.stopped,'用户停止');assert(this.contextKey()===this.batch.contextKey,'页面地址已改变');extractLiveQuestion(q);adapter.write(i,answer.values[i]);result.executed=true;await sleep(80);}
+              for(let i=0;i<wanted.length;i++){
+                guard();verifyIdentity();await adapter.activate(i,guard);guard();verifyIdentity();
+                const now=adapter.readSlot(i,true);
+                assert(now===before[i]||now===wanted[i],'UEditor 激活后已有不同答案，请人工处理');
+                if(now!==wanted[i])adapter.write(i,answer.values[i],()=>{result.executed=true;});
+                await sleep(80);
+              }
             }
             result.stage='状态读取';assert(equal(adapter.read(),wanted),'页面回读与期望答案不一致');
             // A later event or re-render must not count as a verified write.
@@ -2833,6 +2918,7 @@ const timeout=Number(asrTimeout.value);r.timeout=timeout;assert([30,60,90,120,18
         const row=el('div','',preview,'row'+(item.ready?'':' blocked')),label=el('label','',row),check=el('input','',label);check.type='checkbox';check.value=item.questionId;check.checked=item.ready;check.disabled=!item.ready;
         label.appendChild(doc.createTextNode('第 '+item.sequence+' 题 · '+item.type));el('div',item.stem,row);el('div',item.display || '—',row);el('div',item.message,row,'reason');
         if(item.controlState==='hidden-awaiting-manual-check')el('p','该编辑区尚未显示。请在原网页正常打开对应输入框，再返回重新检查。',row,'sub');
+        if(item.controlState==='collapsed-ready')el('p','已识别正常折叠输入入口；确认后逐个尝试激活。未激活、内容冲突或只读时停止，不强制修改隐藏状态。',row,'sub');
         const answer=engine.answerFile?.answers.find(a=>a.questionId===item.questionId);
         if(answer?.explanation){const d=el('details','',row);el('summary','查看 AI 解析',d);el('p',answer.explanation,d,'reason');}
       }
@@ -2857,5 +2943,5 @@ const timeout=Number(asrTimeout.value);r.timeout=timeout;assert([30,60,90,120,18
   }
   return Object.freeze({VERSION,compareVersions,verifyManifest,verifyScript,findUpdate,getVerifiedUpdate,readingChoiceGroups,hash,canonical,booleanMeaning,typeOf,visibleLabel,scan,extractQuestion,parseAnswers,validateAnswer,reconcile,sourceHashFor,questionSignature,optionSignature,publicCopy,Engine,InteractionProbe,mount,
     NativeControlAdapter,ChaoxingChoiceAdapter,ChaoxingJudgmentAdapter,TextInputAdapter,UnsupportedControlAdapter,adapterFor,safeQuestionWarning,safeControlReason,questionReport,chapterControlEvidence,chapterTypeEvidence,extractLiveQuestion,
-    editorSurface,textSlotReport,visibleEditorCandidates,registeredEditorContainers,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,listeningHeader,listeningDiscovery,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,canonicalApiAnswer,answerShape,jsonModeRejected,selectFreeFallback,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,freeBase,freeModelRequest,freeModelCandidates,rankFreeModels,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
+    editorSurface,textSlotReport,visibleEditorCandidates,collapsedEditorCandidate,editorPlainText,registeredEditorContainers,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,listeningHeader,listeningDiscovery,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,canonicalApiAnswer,answerShape,jsonModeRejected,selectFreeFallback,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,freeBase,freeModelRequest,freeModelCandidates,rankFreeModels,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
 });
