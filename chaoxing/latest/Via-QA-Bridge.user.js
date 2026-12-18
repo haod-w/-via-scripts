@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Via 学习通题答桥
 // @namespace    via-qa-bridge
-// @version      1.2.32
+// @version      1.2.33
 // @updateURL    https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/haod-w/-via-scripts@main/chaoxing/latest/Via-QA-Bridge.user.js
 // @description  当前页题目导出、可配置 AI API 分批解题、答案文件导入与人工确认填写；不自动提交。
@@ -36,7 +36,7 @@
   }
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
-  const VERSION = '1.2.32';
+  const VERSION = '1.2.33';
 const UPDATE_KEY='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA5KbAZfoYz46A8whTGkYFEcLrt+nKyjlAmlyE3UZf4OVeX2vUMtdFb+4uXW/uFmBfNN8thY20VwqjlM/+cufvQ==';
 const UPDATE_REPO='haod-w/-via-scripts', RAW='https://raw.githubusercontent.com/'+UPDATE_REPO+'/main/';
 const SOURCES=[['JSDMirror','https://cdn.jsdmirror.com/gh/'+UPDATE_REPO+'@main/'],['GH-Proxy','https://gh-proxy.com/'+RAW],['GHFast','https://ghfast.top/'+RAW],['OnMicrosoft','https://jsd.onmicrosoft.cn/gh/'+UPDATE_REPO+'@main/'],['jsDelivr','https://cdn.jsdelivr.net/gh/'+UPDATE_REPO+'@main/'],['GitHub',RAW]];
@@ -506,11 +506,18 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
     assert(kind==='decorative'||kind==='text'&&typeof text==='string'&&clean(text)&&text.length<=10000&&!PUA.test(text),'背景图核对内容无效');
     let map=backgroundReviews.get(asset._node);if(!map){map=new Map();backgroundReviews.set(asset._node,map);}map.set(asset.backgroundKey,{kind,text});
   }
+  // Only the already registered, question-owned editor is a response surface.
+  // Unrelated iframe/media must still be captured or flagged.
+  function registeredEditorContainers(root){
+    return textSlots(root).filter(s=>s.kind==='ueditor').map(s=>s.node);
+  }
   function content(root,ctx,location,exclude) {
+    const editors=ctx.editorContainers||[];
     function walk(node) {
       if (node.nodeType===3) {textRun(node,ctx,location);return [node.textContent];}
       if (node.nodeType!==1) return [];
       const tag=node.localName;
+      if(editors.some(c=>c===node||c.contains(node)))return [];
       if(ctx.blankMarkers?.has(node))return [' [空'+ctx.blankMarkers.get(node)+'] '];
       if (node!==root && ((typeof exclude==='function'?exclude(node):node.matches(exclude || 'script,style')) || node.matches('script,style,noscript,template,input,button,textarea,select,.rightAnswerContent,.stuAnswerContent,.qtAnalysis,.analysisContent'))) return [];
       const cs=node.ownerDocument.defaultView.getComputedStyle(node);
@@ -531,6 +538,9 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
       const backgrounds=backgroundMaterial(node,cs,ctx,location);
       if (tag==='script') return [];
       const children=backgrounds.concat(Array.from(node.childNodes).flatMap(walk));
+      // An otherwise empty editor wrapper must not change the rich-text hash
+      // merely because its display:none state changed. Preserve actual material.
+      if(editors.some(c=>node.contains(c))&&children.every(x=>typeof x==='string'&&!x.trim()))return [];
       if (tag==='br') return ['\n'];
       if (['sup','sub','strong','b','em','i','table','tr','td','th','mrow','mi','mn','mo','msup','msub','mfrac','msqrt','math','mtext'].includes(tag)) return [{tag,children}];
       return ['p','div','li','h3','h4'].includes(tag) ? ['\n'].concat(children,['\n']) : children;
@@ -564,7 +574,7 @@ async function getVerifiedUpdate(result,reader=fetchBytes){const m=result.best.m
       options:q.options.map(optionSignature).sort(),...(q.stemSource==='audio'?{stemSource:q.stemSource,audioQuestionNumber:q.audioQuestionNumber}:{}),slots:q.blankCount,...(q.slotKeys?{slotKeys:q.slotKeys}:{}),images:q.images.map(function (a) { return [a.imageId,a.sourceUrl]; }).sort(),...(q.sourceFingerprint?{sourceFingerprint:q.sourceFingerprint}:{}),...(q.audios?.length?{audios:q.audios.map(a=>[a.audioId,a.sourceUrl]).sort()}:{}),...(q.sharedMaterial?{sharedMaterial:q.sharedMaterial,sharedRich:q.sharedRich||[]}:{} )}));
   }
   function extractQuestion(root,sequence,frameKey,group=null) {
-    const rows=group?group.rows:optionRows(root),ctx={warnings:new Set(),assets:[],runs:Object.create(null),backgroundScope:frameKey+':'+sequence};
+    const rows=group?group.rows:optionRows(root),ctx={warnings:new Set(),assets:[],runs:Object.create(null),backgroundScope:frameKey+':'+sequence,editorContainers:registeredEditorContainers(root)};
     const chapter=chapterQuestion(root),listening=group?.kind==='listening-single',numberedOral=!!group?.oralNumber;
     if(group?.nestedListeningBlank)ctx.blankMarkers=new Map(group.blankMarkers.map((n,i)=>[n,i+1]));
     const header=group?group.header:chapter?owned(root,'.Zy_TItle')[0]:owned(root,'.mark_name,.Zy_TItle,.newZy_TItle,.question-stem,h3,h4')[0];
@@ -1648,7 +1658,7 @@ let classification='unknown';
   function editorSurface(q,slot) {
     const node=slot.node,editor=slot.editor,scope=q._scope||q._root;
     const evidence={containerConnected:!!node?.isConnected,containerVisible:false,containerOwned:false,registered:false,ready:false,bodyPresent:false,bodyConnected:false,framePresent:false,frameAccessible:null,frameOwned:null,frameVisible:null,bodyOwned:false,editable:false,disabled:false,outerFramesVisible:null,readable:false};
-    const fail=reason=>({evidence,reason,body:null});
+    const fail=reason=>({evidence:{...evidence,editorState:reason==='UEditor 实际编辑框架不可见'?'hidden-awaiting-manual-check':'blocked'},reason,body:null});
     try {
       if(!node?.isConnected)return fail('UEditor 容器已移除');
       evidence.containerVisible=present(node);evidence.containerLayout=layoutEvidence(node);
@@ -1731,7 +1741,7 @@ let classification='unknown';
       const plain=htmlText(html,node.ownerDocument),rendered=htmlText(body.innerHTML,node.ownerDocument);
       if(plain!==rendered)return fail('UEditor API 与实际编辑区内容不一致');
       if(!plain&&body.querySelector('img,video,audio,iframe,object,embed,canvas,svg,table,math'))return fail('UEditor 存在非文本内容，请人工核对');
-      return {evidence,reason:null,body,value:plain};
+      return {evidence:{...evidence,editorState:'active-editable'},reason:null,body,value:plain};
     }catch(_){return fail('UEditor 编辑区检查异常');}
   }
   function textSlotReport(q){return q._slots.map(slot=>{
@@ -1866,7 +1876,7 @@ let classification='unknown';
     report(){return this.startedAt?{active:this.active,startedAt:new Date(this.startedAt).toISOString(),elapsedMs:(this.endedAt||Date.now())-this.startedAt,stopReason:this.reason,eventCount:this.events.length,dropped:this.dropped,frameLimit:this.frameLimit,inaccessibleFrames:this.inaccessibleFrames,events:this.events.slice()}:null;}
   }
   class Engine {
-    constructor(doc) {this.doc=doc;this.batch=null;this.answerFile=null;this.preview=[];this.results=[];this.busy=false;this.stopped=false;this.manualStateBaseline=null;this.manualStateComparison=null;this.interactionProbe=new InteractionProbe(doc);this.storageKey='via-qa-bridge/1:'+hash(doc.URL.replace(/#.*$/,''));}
+    constructor(doc) {this.doc=doc;this.batch=null;this.answerFile=null;this.preview=[];this.results=[];this.busy=false;this.stopped=false;this.manualStateBaseline=null;this.manualStateComparison=null;this.previewRefresh=null;this.interactionProbe=new InteractionProbe(doc);this.storageKey='via-qa-bridge/1:'+hash(doc.URL.replace(/#.*$/,''));}
     contextKey() {return hash(this.doc.URL.replace(/#.*$/,''));}
     async extract() {
       assert(!this.busy,'正在执行，请先停止');this.busy=true;this.stopped=false;
@@ -1914,14 +1924,30 @@ let classification='unknown';
       const object={schema:'via-qa-answers/1',batchId:this.batch.batchId,sourceHash:this.batch.sourceHash,answers:Array.from(merged.values())};
       this.importText(JSON.stringify(object));return checked;
     }
-    makePreview() {
-      assert(this.answerFile,'请先导入答案');const current=this.current();
+    // Refresh on explicit UI return or diagnostic export, never activate a hidden
+    // control. A failed identity check invalidates cached readiness.
+    refreshPreviewState(fresh=null){
+      if(!this.answerFile||!this.batch||this.busy)return {stage:'not-run'};
+      try{
+        assert(this.batch.contextKey===this.contextKey(),'页面地址已改变，请重新提取');
+        const current=fresh?{fresh,mapped:reconcile(this.batch,fresh)}:this.current();
+        this.makePreview(current);
+        return this.previewRefresh={stage:'refreshed',at:new Date().toISOString(),readyCount:this.preview.filter(p=>p.ready).length};
+      }catch(_){
+        this.preview=this.preview.map(p=>({...p,ready:false,code:'blocked',validationStage:'page-reconciliation',message:'当前题目结构无法重新核对，请确认原页面或重新提取'}));
+        return this.previewRefresh={stage:'reconciliation-failed',at:new Date().toISOString(),readyCount:0};
+      }
+    }
+    makePreview(current=null) {
+      assert(this.answerFile,'请先导入答案');current=current||this.current();
       this.preview=this.batch.questions.map((q)=>{
         const a=this.answerFile.answers.find(function (v) {return v.questionId===q.questionId;});
         const item={questionId:q.questionId,sequence:q.sequence,type:q.type,stem:q.stem,selected:true,ready:false,code:'missing',validationStage:'answer-missing',message:'缺少答案'};
         if (!a) return item;
-        try {item.validationStage='answer-validation';Object.assign(item,validateAnswer(a,q));if(item.ready){item.validationStage='control-validation';const adapter=adapterFor(current.mapped.get(q.questionId));item.adapter=adapter.name;adapter.read();item.message='身份、原文与控件检查通过';item.code='ready';item.validationStage='ready';}}
-        catch (err) {item.ready=false;item.code='blocked';item.message=err.message;}
+        try {item.validationStage='answer-validation';Object.assign(item,validateAnswer(a,q));if(item.ready){item.validationStage='control-validation';const adapter=adapterFor(current.mapped.get(q.questionId));item.adapter=adapter.name;adapter.read();item.message='身份、原文与控件检查通过';item.code='ready';item.validationStage='ready';if(item.adapter==='TextInputAdapter')item.controlState='active-editable';}}
+        catch (err) {item.ready=false;item.code='blocked';item.message=err.message;
+          if(item.validationStage==='control-validation'&&err.message==='UEditor 实际编辑框架不可见')item.controlState='hidden-awaiting-manual-check';
+        }
         return item;
       });return this.preview;
     }
@@ -2010,12 +2036,13 @@ let classification='unknown';
     }
     diagnostic() {
       let fresh;try{fresh=scan(this.doc);}catch(_){fresh={questions:[],docs:[],warnings:['scan-failed']};}
+      const refresh=this.refreshPreviewState(fresh);
       // Never export URL, qid, raw token values, stems, options, answers, permission note or DOM/HTML.
       return {schema:'via-qa-diagnostic/1',version:VERSION,exportedAt:new Date().toISOString(),userConfirmationRequired:true,summary:this.summary(),frames:fresh.docs.length,frameWarnings:fresh.warnings.length,
         shapes:fresh.questions.map(questionReport),
         batch:this.batch?{batchTag:hash(this.batch.batchId+'|'+this.batch.sourceHash),questionCount:this.batch.questions.length,completeCount:this.batch.questions.filter(q=>!q.incomplete).length,audioCount:(this.batch.audioAssets||[]).length,embeddedAudioCount:(this.batch.audioAssets||[]).filter(a=>!a.missing).length,verifiedTranscriptCount:(this.batch.audioAssets||[]).filter(a=>a.transcriptVerified&&a.transcript).length,shapes:this.batch.questions.map(q=>({sequence:q.sequence,type:q.type,typeSource:q.typeSource||null,textSource:q.textSource||'dom',stemSource:q.stemSource||'dom',incomplete:q.incomplete,warningReasons:Array.from(new Set(q.warnings.map(safeQuestionWarning))),blankCount:q.blankCount,sharedImages:q.images.filter(a=>a.location==='shared').length,verifiedSharedImages:q.images.filter(a=>a.verifiedText).length,missingImages:q.images.filter(a=>a.missing).length,missingAudio:(q.audios||[]).filter(a=>a.missing).length}))}:null,
         manualStateComparison:this.manualStateComparison,interactionProbe:this.interactionProbe.report(),
-        answerPreview:{importedCount:this.answerFile?.answers.length||0,previewCount:this.preview.length,readyCount:this.preview.filter(p=>p.ready).length,shapes:this.preview.map(p=>({sequence:p.sequence,code:p.code,ready:p.ready,stage:p.validationStage,adapter:p.adapter||null,controlFailure:p.validationStage==='control-validation'?safeControlReason({message:p.message}):null}))},
+        answerPreview:{refresh,importedCount:this.answerFile?.answers.length||0,previewCount:this.preview.length,readyCount:this.preview.filter(p=>p.ready).length,shapes:this.preview.map(p=>({sequence:p.sequence,code:p.code,ready:p.ready,stage:p.validationStage,adapter:p.adapter||null,controlState:p.controlState||null,controlFailure:p.validationStage==='control-validation'?safeControlReason({message:p.message}):null}))},
         results:this.results.map(function(r){return {sequence:r.sequence,code:r.code,executed:r.executed,pageConfirmed:r.pageConfirmed,stage:r.stage,serverSaved:r.serverSaved,controlFailure:r.code==='failed'||r.code==='unverified'?safeControlReason({message:r.message}):null};})};
     }
   }
@@ -2107,7 +2134,7 @@ let classification='unknown';
     style.textContent+='[hidden]{display:none!important}.panel{padding:10px;background:#f4f7f6;font-size:14px}.top{padding:4px 2px}.title{font-size:17px}.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:10px 0}.tabs button{padding:7px 2px;font-size:13px;min-height:42px}.tabs button[aria-selected=true]{background:#125e5a;color:#fff;border-color:#125e5a}.status{background:white;border:1px solid #d4e0dd;padding:10px;border-radius:10px;font-size:13px}.actions{grid-template-columns:1fr 1fr;margin:8px 0}.actions button:only-child{grid-column:1/-1}.api-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}.api-grid label{overflow-wrap:anywhere}.api-grid label:has(input[type=url]),.api-grid label:has(input[type=password]),.api-grid label:has(input[type=text]){grid-column:1/-1}.row{padding:10px;margin:6px 0;font-size:14px}.bar{gap:6px}.bar button{flex:1 1 120px;font-size:13px;padding:8px;min-width:0}.ai-panel{margin:8px 0;padding:10px}.review-tools{background:white;border:1px solid #c4d5d2;border-radius:10px;padding:8px;margin:8px 0}.review-tools p{margin:5px 0}.review-row summary{font-weight:600;overflow-wrap:anywhere}.review-row textarea{min-height:60px}.review-summary{color:#125e5a;font-weight:600;font-size:14px}.review-editor{border-top:1px solid #d9e3df;padding-top:6px}.status{position:relative}.step-title{font-size:15px;font-weight:700;margin:6px 0}.muted{color:#526b6c;font-size:12px}';shadow.appendChild(style);
     function el(tag,text,parent,cls){const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;if(parent)parent.appendChild(n);return n;}
     function button(text,parent,handler,cls){const b=el('button',text,parent,cls);b.type='button';b.addEventListener('click',handler);return b;}
-    const launcher=button('题答桥',shadow,()=>{panel.hidden=false;launcher.hidden=true;position();if(engine.interactionProbe.active){const r=engine.interactionProbe.stop('panel-opened');showTab('diagnostic');status.textContent='交互探测已结束：'+r.eventCount+' 条记录。请导出脱敏诊断。';}},'launcher');launcher.setAttribute('aria-label','打开 Via 学习通题答桥');
+    const launcher=button('题答桥',shadow,()=>{panel.hidden=false;launcher.hidden=true;position();if(engine.answerFile&&!engine.busy&&!aiState.active){engine.refreshPreviewState();renderPreview();}if(engine.interactionProbe.active){const r=engine.interactionProbe.stop('panel-opened');showTab('diagnostic');status.textContent='交互探测已结束：'+r.eventCount+' 条记录。请导出脱敏诊断。';}},'launcher');launcher.setAttribute('aria-label','打开 Via 学习通题答桥');
     const panel=el('section','',shadow,'panel');panel.hidden=true;panel.setAttribute('aria-label','Via 学习通题答桥');
     const top=el('div','',panel,'top'),heading=el('div','',top);el('div','Via 学习通题答桥',heading,'title');el('div','v'+VERSION+' · 不自动提交',heading,'sub');button('收起',top,()=>{panel.hidden=true;launcher.hidden=false;position();});
     const tabs=el('nav','',panel,'tabs');tabs.setAttribute('aria-label','功能分区');
@@ -2668,7 +2695,7 @@ let classification='unknown';
     button('导出当前题目',actions,()=>attempt(()=>{assert(engine.batch,'请先提取题目');saveFile(doc,'Via-学习通-AI题目.json',JSON.stringify(engine.batch,null,2));}));
     button('导出听力音频',actions,()=>attempt(()=>{assert(engine.batch,'请先提取题目');const assets=(engine.batch.audioAssets||[]).filter(a=>!a.missing&&a.data);assert(assets.length,'没有成功采集的音频；请查看诊断或在原页正常加载音频后重试');for(const a of assets){const link=doc.createElement('a');link.href=a.data;link.download=a.audioId+'.'+({'audio/mpeg':'mp3','audio/mp3':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/x-wav':'wav','audio/wave':'wav'}[a.mime]||a.mime.split('/')[1]);shadow.appendChild(link);link.click();link.remove();}status.textContent='已请求导出 '+assets.length+' 个音频，请确认 Via 下载列表。';}));
     const importButton=button('导入答案文件',solveActions,()=>{if(engine.busy || aiState.active)return;fileInput.value='';fileInput.click();});
-    button('重新检查作答控件',solveActions,()=>attempt(()=>{assert(!aiState.active&&!engine.busy,'请先停止当前操作');assert(engine.answerFile,'请先导入或生成答案');engine.makePreview();renderPreview();showTab('collect');}));
+    button('重新检查作答控件',solveActions,()=>attempt(()=>{assert(!aiState.active&&!engine.busy,'请先停止当前操作');assert(engine.answerFile,'请先导入或生成答案');engine.refreshPreviewState();renderPreview();showTab('collect');}));
     const fillButton=button('核对后填写',solveActions,()=>attempt(async()=>{
       assert(!aiState.active,'请先完成 AI 请求');assert(engine.answerFile,'请先导入 AI 答案文件');
       const selected=list(preview,'input[type=checkbox]:checked').map(function(n){return n.value;});
@@ -2805,6 +2832,7 @@ const timeout=Number(asrTimeout.value);r.timeout=timeout;assert([30,60,90,120,18
       for(const item of visible){
         const row=el('div','',preview,'row'+(item.ready?'':' blocked')),label=el('label','',row),check=el('input','',label);check.type='checkbox';check.value=item.questionId;check.checked=item.ready;check.disabled=!item.ready;
         label.appendChild(doc.createTextNode('第 '+item.sequence+' 题 · '+item.type));el('div',item.stem,row);el('div',item.display || '—',row);el('div',item.message,row,'reason');
+        if(item.controlState==='hidden-awaiting-manual-check')el('p','该编辑区尚未显示。请在原网页正常打开对应输入框，再返回重新检查。',row,'sub');
         const answer=engine.answerFile?.answers.find(a=>a.questionId===item.questionId);
         if(answer?.explanation){const d=el('details','',row);el('summary','查看 AI 解析',d);el('p',answer.explanation,d,'reason');}
       }
@@ -2829,5 +2857,5 @@ const timeout=Number(asrTimeout.value);r.timeout=timeout;assert([30,60,90,120,18
   }
   return Object.freeze({VERSION,compareVersions,verifyManifest,verifyScript,findUpdate,getVerifiedUpdate,readingChoiceGroups,hash,canonical,booleanMeaning,typeOf,visibleLabel,scan,extractQuestion,parseAnswers,validateAnswer,reconcile,sourceHashFor,questionSignature,optionSignature,publicCopy,Engine,InteractionProbe,mount,
     NativeControlAdapter,ChaoxingChoiceAdapter,ChaoxingJudgmentAdapter,TextInputAdapter,UnsupportedControlAdapter,adapterFor,safeQuestionWarning,safeControlReason,questionReport,chapterControlEvidence,chapterTypeEvidence,extractLiveQuestion,
-    editorSurface,textSlotReport,visibleEditorCandidates,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,listeningHeader,listeningDiscovery,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,canonicalApiAnswer,answerShape,jsonModeRejected,selectFreeFallback,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,freeBase,freeModelRequest,freeModelCandidates,rankFreeModels,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
+    editorSurface,textSlotReport,visibleEditorCandidates,registeredEditorContainers,backgroundMaterial,setBackgroundReview,unknownStructure,customFontState,chapterQuestion,chapterGroups,blankGroups,genericListeningGroups,listeningHeader,listeningDiscovery,groupsFor,buildSharedImageRequest,audioNodes,audioEvidence,collectAudio,platformId,reviewEligible,applyTextReview,renderTextCard,buildTranscriptionRequest,buildFieldOcrRequest,visualLimit,visualHttpError,visualProbeMatch,parseFieldOcr,parseTranscriptions,safeEndpoint,solveModelPurpose,assertSolveModel,aiQuestionsPrompt,apiImageParts,buildAiApiRequest,aiRequestPreview,aiRequestEvidence,safeAsrEndpoint,buildAsrRequest,parseAsrText,asrProbeMatch,asrHttpError,extractAiApiText,aiResponseEvidence,parseAiBatchText,processAiGroups,canonicalApiAnswer,answerShape,jsonModeRejected,selectFreeFallback,validateAiBatchRows,requestAiApi,transportCapabilities,buildConnectionProbe,buildModelListRequest,parseModelList,freeBase,freeModelRequest,freeModelCandidates,rankFreeModels,modelListError,credentialBinding,credentialToken,makeCredentialVault,pageStructureSnapshot,pageStructureComparison});
 });
