@@ -1,0 +1,63 @@
+{
+  "schema": "via-script-agent/project-state/1",
+  "project": "chaoxing",
+  "repository": "haod-w/-via-scripts",
+  "updated_at": "2026-12-18",
+  "agent_version": "1.0.1",
+  "norm_version": "1.2",
+  "formal_release": {
+    "version": "1.2.35",
+    "commit_sha": "287a06bc193712f19879416685526c2174c3c688",
+    "source_blob": "fffd68698c0e56aca1b0eb275a8e48dcc5c21736",
+    "script_sha256": "051a65d8bd06cbfeeb85fd4fa9e6ece7a67a4c0c3aee1a8ac48a68c268a8a28f",
+    "manifest_path": "chaoxing/update.json",
+    "manifest_blob": "44e6d07942536b9a39f60c07ec50955d91979b80",
+    "signature_verified": true,
+    "origin_readback_verified": true,
+    "zip_blob": "9388652c03348ed3b2fd6007e5825e2cc3d9a9e2",
+    "zip_readback_verified": true
+  },
+  "candidate": {
+    "version": "1.2.35",
+    "commit_sha": "38b45e21b458d829d6eeb15e090a775bb2202bc7",
+    "status": "promoted unchanged"
+  },
+  "authorization": {
+    "instruction": "签名发布",
+    "waived_by_user": true,
+    "risks": [
+      "全量历史回归未执行",
+      "真实视觉API、Android Via 真机未验证",
+      "独立学习图片功能未证实解决原自动图片题流程"
+    ]
+  },
+  "trust": {
+    "public_key_spki_sha256": "2a7305d1705e28bee00278e9f9075e358f767989275b79411f6db42ca89f30b5",
+    "signing_method": "local encrypted key; existing P-256 trust retained"
+  },
+  "device_acceptance": {
+    "status": "not-run",
+    "version": "1.2.35"
+  },
+  "distribution": {
+    "status": "blocked",
+    "reason": "curl exit 6: DNS resolution failed for purge.jsdelivr.net and cdn.jsdelivr.net",
+    "purge_attempted": [
+      "update.json",
+      "latest script",
+      "version script"
+    ],
+    "cdn_verified": false
+  },
+  "tests": {
+    "previous_candidate_unit_tests": "14/14 simulated",
+    "current_syntax": "pass",
+    "historical_regression": "not-run"
+  },
+  "last_test_report": "chaoxing/versions/1.2.35/RUN_REPORT.json",
+  "pending": [
+    "CDN refresh and readback",
+    "Android Via acceptance",
+    "historical regression"
+  ]
+}
